@@ -24,6 +24,8 @@ import {
   cn,
   Skeleton,
 } from "../../ui/index.ts";
+import { BotChatView } from "../bots/bot-chat-view.tsx";
+import { BOT_ROUTE, botFromParams } from "../bots/bot-links.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
 import { useCompanionPresence } from "../desktop/use-companion-restarts.ts";
@@ -150,6 +152,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const state = useSyncExternalStore(windowScene.subscribe, windowScene.snapshot);
   const request = state.request;
   const current = useCurrentTerminal();
+  const currentBot = useCurrentBot();
   const workbench = useWorkbench();
   // Environment query retains prior data when the computer is unreachable (disconnect or local core lost), so "had directory" matches what the main area shows.
   const data = environment.data;
@@ -166,7 +169,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const directoryOffline =
     frameScopes.transportLost || frameScopes.localCoreLost || frameScopes.remoteCoreLost;
   const requestedSpace =
-    !current.page && search.space && search.core
+    !current.page && !currentBot.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
   const resolved = useSelectedSpace(requestedSpace, directory, !directoryOffline);
@@ -262,15 +265,18 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     : 0;
   // Main board: once trusted, show the Inbox and Spaces sidebar on the left (on both directory and terminal pages).
   // Keep sidebar and footer on desktop even when the local core or main computer is unreachable so Account, Settings, and other computers remain accessible.
-  const sidebar = (directory || desktop) && (
+  const sidebar = (directory || desktop || currentBot.page) && (
     <WorkbenchSidebar
       directory={directory}
       directoryError={directoryOffline}
       current={current.reference}
       sidebarCollapsed={sidebarCollapsed}
       selectedSpace={
-        !current.page && selectedSpace ? { ...selectedSpace, environmentId } : undefined
+        !current.page && !currentBot.page && selectedSpace
+          ? { ...selectedSpace, environmentId }
+          : undefined
       }
+      selectedBotId={currentBot.page ? currentBot.botId : undefined}
       chrome={{
         noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,
         addPhone: localEnvironmentId !== undefined,
@@ -309,6 +315,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
               sidebarCollapsed={sidebarCollapsed}
               routed={id === environmentId}
               terminal={id === environmentId ? current : NO_TERMINAL}
+              bot={id === environmentId ? currentBot : NO_BOT}
               selectedSpace={id === environmentId ? selectedSpace : undefined}
               leading={front ? leading : null}
             />
@@ -340,6 +347,8 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
 
 type CurrentTerminal = ReturnType<typeof useCurrentTerminal>;
 const NO_TERMINAL: CurrentTerminal = { page: false, reference: undefined };
+type CurrentBot = ReturnType<typeof useCurrentBot>;
+const NO_BOT: CurrentBot = { page: false, environmentId: undefined, botId: undefined };
 
 /** Remote terminal page drawn off screen while the window waits for its first screen (SIGO-344). */
 interface StagedPage {
@@ -360,6 +369,17 @@ function useCurrentTerminal() {
   };
 }
 
+/** Bot conversation opened by the URL (nested Bot route); `page` is false outside Bot pages. */
+function useCurrentBot() {
+  const botMatch = useMatch({ from: BOT_ROUTE, shouldThrow: false });
+  const parsed = botMatch ? botFromParams(botMatch.params) : undefined;
+  return {
+    page: botMatch !== undefined,
+    environmentId: parsed?.environmentId,
+    botId: parsed?.botId,
+  };
+}
+
 /** Main-area layer for one computer. The active layer sits in front while background layers stay mounted (ADR-0028) for in-place foregrounding. */
 function ComputerSlot({
   request,
@@ -369,6 +389,7 @@ function ComputerSlot({
   sidebarCollapsed,
   routed,
   terminal,
+  bot,
   selectedSpace,
   leading,
 }: {
@@ -382,6 +403,7 @@ function ComputerSlot({
   /** Whether the URL currently points to this computer. */
   routed: boolean;
   terminal: CurrentTerminal;
+  bot: CurrentBot;
   selectedSpace: SpaceSelection | undefined;
   leading: ReactNode;
 }) {
@@ -433,6 +455,7 @@ function ComputerSlot({
           sidebarCollapsed={sidebarCollapsed}
           routed={routed}
           terminal={terminal}
+          bot={bot}
           selectedSpace={selectedSpace}
           newDevices={newDevices}
           leading={leading}
@@ -450,6 +473,7 @@ function ComputerMain({
   sidebarCollapsed,
   routed,
   terminal,
+  bot,
   selectedSpace,
   newDevices,
   leading,
@@ -464,6 +488,8 @@ function ComputerMain({
   routed: boolean;
   /** Standalone terminal opened by the URL (only for the routed computer). */
   terminal: CurrentTerminal;
+  /** Bot conversation opened by the URL (only for the routed computer). */
+  bot: CurrentBot;
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   newDevices: ReturnType<typeof useNewDevices>;
   /** Leftmost slot of the tab bar (expand button when the sidebar is collapsed). */
@@ -483,6 +509,12 @@ function ComputerMain({
     () => selection.choice()?.environmentId === environmentId,
   );
   const terminalPage = routed && terminal.page && !chosenHere;
+  const botPage = routed && bot.page && !chosenHere;
+  // Navigating to a Bot conversation route (via sidebar Link, NewBotDialog, Cmd+K, or Back/Forward)
+  // yields any prior in-place workspace selection to the URL.
+  useLayoutEffect(() => {
+    if (routed && bot.page && !selection.navigating) selection.clear();
+  }, [routed, bot.page, bot.botId, selection]);
   const current = terminalPage ? terminal.reference : undefined;
   // Presence projection for a standalone terminal page (SIGO-115): shows "iPhone is observing" on the right of the tab bar.
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
@@ -585,7 +617,7 @@ function ComputerMain({
       : "Connection failed. Make sure the computer is online and try again.";
   if (logout.isError) errorText = "Could not sign out. Please try again.";
 
-  const workspacePage = result?.kind === "directory" && !terminalPage;
+  const workspacePage = result?.kind === "directory" && !terminalPage && !botPage;
   const directory = result?.kind === "directory" ? result.directory : undefined;
   // Remote terminal pages wait for their own first screen off screen (SIGO-344, ADR-0028): the window keeps the previous view and commits the URL on arrival.
   const remotePages = hasSidebar && client.target.via === "relay";
@@ -899,7 +931,12 @@ function ComputerMain({
             </WorkbenchLayer>
           );
         })}
-      {!workspacePage && !(directory && current) && (
+      {botPage && bot.botId && (
+        <WorkbenchLayer hidden={false}>
+          <BotChatView environmentId={environmentId} botId={bot.botId} leading={leading} />
+        </WorkbenchLayer>
+      )}
+      {!workspacePage && !(directory && current) && !botPage && (
         <>
           <section className="workbench-tabs" aria-label="Tab bar">
             {leading}

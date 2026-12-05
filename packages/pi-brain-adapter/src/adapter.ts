@@ -32,6 +32,7 @@ import type {
   BrainPromptSection,
   BrainSignalRequest,
   BrainSignalResult,
+  BrainStreamEvent,
   BrainSubmissionHandle,
   BrainSubmissionOutcome,
   BrainSubmissionRequest,
@@ -198,6 +199,64 @@ function serializeCompactionMessages(messages: readonly Message[]): string {
 function extractAssistantText(message: Message | undefined): string {
   if (!message || message.role !== "assistant") return "";
   return message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+}
+
+function extractPartialLiveText(docs: Readonly<Record<string, JsonObject>>): string {
+  const live = docs["pi.live"];
+  if (!live || typeof live !== "object" || Array.isArray(live)) return "";
+  const generation = live["generation"];
+  if (!generation || typeof generation !== "object" || Array.isArray(generation)) return "";
+  const message = generation["message"];
+  if (!message || typeof message !== "object" || Array.isArray(message)) return "";
+  const content = message["content"];
+  if (!Array.isArray(content)) return "";
+  const parts: string[] = [];
+  for (const block of content) {
+    if (
+      block &&
+      typeof block === "object" &&
+      !Array.isArray(block) &&
+      block["type"] === "text" &&
+      typeof block["text"] === "string"
+    ) {
+      parts.push(block["text"]);
+    }
+  }
+  return parts.join("\n");
+}
+
+function extractLiveTools(docs: Readonly<Record<string, JsonObject>>): Array<{
+  callId: string;
+  name: string;
+  status: "pending" | "running" | "sleeping" | "waiting" | "done";
+}> {
+  const live = docs["pi.live"];
+  if (!live || typeof live !== "object" || Array.isArray(live)) return [];
+  const tools = live["tools"];
+  if (!Array.isArray(tools)) return [];
+  const out: Array<{
+    callId: string;
+    name: string;
+    status: "pending" | "running" | "sleeping" | "waiting" | "done";
+  }> = [];
+  for (const item of tools) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const callId = item["callId"];
+    const name = item["name"];
+    const status = item["status"];
+    if (
+      typeof callId === "string" &&
+      typeof name === "string" &&
+      (status === "pending" ||
+        status === "running" ||
+        status === "sleeping" ||
+        status === "waiting" ||
+        status === "done")
+    ) {
+      out.push({ callId, name, status });
+    }
+  }
+  return out;
 }
 
 function mergePromptSections(
@@ -558,6 +617,77 @@ export async function createPiBrainAdapter(
       await applyBotConfig(conversation, botId, config);
     },
 
+    async deleteBotSession(botId: string): Promise<void> {
+      const existingId = botToConversationId.get(botId);
+      if (existingId !== undefined) {
+        const conversation = await harness.conversation(existingId, BACKGROUND_CONTEXT);
+        if (conversation) {
+          await conversation.abort(BACKGROUND_CONTEXT, { background: true });
+        }
+        botToConversationId.delete(botId);
+        conversationToBotId.delete(Number(existingId));
+        taintedConversations.delete(Number(existingId));
+      }
+      lastMirrorByBot.delete(botId);
+      await harness.commit(async (tx) => {
+        const botRegistry = await tx.doc(SigoBotRegistryDoc);
+        delete botRegistry.bots[botId];
+        if (existingId !== undefined) {
+          const meta = await tx.doc(SigoBotMetaDoc, existingId);
+          meta.botId = "";
+          meta.sections = [];
+          meta.tainted = false;
+        }
+        const parkedDoc = await tx.doc(SigoParkedToolsDoc);
+        for (const [taskId, info] of Object.entries(parkedDoc.parked)) {
+          if (info.botId === botId) {
+            delete parkedDoc.parked[taskId];
+          }
+        }
+      }, BACKGROUND_CONTEXT);
+    },
+
+    async subscribeBotStream(
+      botId: string,
+      listener: (event: BrainStreamEvent) => void,
+    ): Promise<() => Promise<void>> {
+      const conversation = await requireConversation(botId);
+      const watch = await conversation.watch(BACKGROUND_CONTEXT);
+      let lastPartial = extractPartialLiveText(watch.value.docs);
+      const lastToolStatus = new Map<string, string>();
+      for (const tool of extractLiveTools(watch.value.docs)) {
+        lastToolStatus.set(tool.callId, tool.status);
+      }
+
+      watch.start(async (call) => {
+        if (call.kind !== "value") return;
+        const partial = extractPartialLiveText(call.value.docs);
+        if (partial.length > 0 && partial !== lastPartial) {
+          lastPartial = partial;
+          listener({ kind: "partial", botId, text: partial });
+        } else if (partial.length === 0) {
+          lastPartial = "";
+        }
+        const tools = extractLiveTools(call.value.docs);
+        for (const tool of tools) {
+          if (lastToolStatus.get(tool.callId) !== tool.status) {
+            lastToolStatus.set(tool.callId, tool.status);
+            listener({
+              kind: "tool",
+              botId,
+              callId: tool.callId,
+              name: tool.name,
+              status: tool.status,
+            });
+          }
+        }
+      });
+
+      return async () => {
+        await watch.stop();
+      };
+    },
+
     async submitEvent(request: BrainSubmissionRequest): Promise<BrainSubmissionHandle> {
       const conversation = await requireConversation(request.botId);
       const submission = await conversation.submit(
@@ -587,6 +717,7 @@ export async function createPiBrainAdapter(
             return {
               status: "done",
               answerText: extractAssistantText(firstMessage),
+              answerId: String(settled.answer),
             };
           }
           if (settled.status === "unanswered") {

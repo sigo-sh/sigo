@@ -21,10 +21,14 @@
   "dependencies": {
     "@sigo/access": "workspace:*",
     "@sigo/accounts": "workspace:*",
+    "@sigo/bot-tooling": "workspace:*",
+    "@sigo/bots": "workspace:*",
     "@sigo/environment": "workspace:*",
     "@sigo/layout": "workspace:*",
     "@sigo/notifications": "workspace:*",
+    "@sigo/pi-brain-adapter": "workspace:*",
     "@sigo/relay": "workspace:*",
+    "@sigo/sqlite-store": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@sigo/web": "workspace:*",
     "zod": "^4.6.7"

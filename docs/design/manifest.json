@@ -2810,9 +2810,18 @@
         "platform": "desktop"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/bots-sidebar.tsx#BotsSidebarContent"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Sidebar Bots section lands empty, populated, paused folding ('Paused N'), 'Hide from sidebar', and multi-device unread bold sync; localOffline and quotaExhausted visual states await Cloud environments and quota tracking",
+          "why": "Stage 2 (SIGO-370) delivers the local/online Bot vertical slice; Cloud environment offline/quota states land in SIGO-371+",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskShell",
@@ -2821,9 +2830,18 @@
         "platform": "web"
       },
       "platform": "web",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/bots-sidebar.tsx#BotsSidebarContent"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Sidebar Bots section lands empty, populated, paused folding ('Paused N'), 'Hide from sidebar', and multi-device unread bold sync; localOffline and quotaExhausted visual states await Cloud environments and quota tracking",
+          "why": "Stage 2 (SIGO-370) delivers the local/online Bot vertical slice; Cloud environment offline/quota states land in SIGO-371+",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskBotChat",
@@ -2833,9 +2851,18 @@
         "env": "online"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/bot-chat-view.tsx#BotChatView"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Right-hand Bot home panel labels the second tab 'Materials' (per Decision 0051 and SIGO-370) instead of 'Library' and provides SOUL.md/MEMORY.md view/edit plus Bot settings (pause/resume/delete); DecisionCard, populated Tasks, and Delivery evidence land in Stage 3",
+          "why": "Decision 0051 specifies 'Materials' as the canonical tab name; DecisionCard and BotTask execution are scoped to SIGO-372",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskBotChat",
@@ -2857,9 +2884,18 @@
         "env": "online"
       },
       "platform": "web",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/bot-chat-view.tsx#BotChatView"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Right-hand Bot home panel labels the second tab 'Materials' (per Decision 0051 and SIGO-370) instead of 'Library' and provides SOUL.md/MEMORY.md view/edit plus Bot settings (pause/resume/delete); DecisionCard, populated Tasks, and Delivery evidence land in Stage 3",
+          "why": "Decision 0051 specifies 'Materials' as the canonical tab name; DecisionCard and BotTask execution are scoped to SIGO-372",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskBotNew",
@@ -2869,9 +2905,18 @@
         "env": "local|cloudTrial|cloudExhausted"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/new-bot-dialog.tsx#NewBotDialog"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Preset chips use canonical names ('Issue → PR', 'Sentry hotfix', 'PR acceptance', 'Blank') per SIGO-370; cloudTrial remaining-quota and cloudExhausted upgrade states await Cloud quota ledger integration",
+          "why": "Cloud trial/quota accounting is scoped to SIGO-371+",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskBotNew",
@@ -2881,9 +2926,18 @@
         "env": "local|cloudTrial"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/bot-chat-view.tsx#BotChatView"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Opening conversation renders the created divider and opening assistant message summarizing the 3 default guardrails; inline repo/connector Settings cards land in later capability stages",
+          "why": "Inline Settings cards for repositories and connected services are scoped to SIGO-372/SIGO-375",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskBotNew",
@@ -2893,9 +2947,18 @@
         "env": "local"
       },
       "platform": "web",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/web/src/features/bots/new-bot-dialog.tsx#NewBotDialog"
+      },
+      "fixture": "e2e:tooling/tests/bots.spec.ts#Bots vertical slice: create Bot with preset/avatar/imports, chat with memory receipt and Materials editing, sidebar folding/hide, and delete",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Preset chips use canonical names ('Issue → PR', 'Sentry hotfix', 'PR acceptance', 'Blank') per SIGO-370",
+          "why": "Matches SIGO-370 acceptance criteria and Decision 0052",
+          "ticket": "SIGO-370"
+        }
+      ]
     },
     {
       "board": "DeskSettingsNav",

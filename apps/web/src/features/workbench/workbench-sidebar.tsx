@@ -3,6 +3,9 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { SplitSidebar } from "../../ui/index.ts";
+import { useAccountBots, useBotsSidebarHidden } from "../bots/bots-api.ts";
+import { buildBotsSidebarSection } from "../bots/bots-sidebar.tsx";
+import { NewBotDialog } from "../bots/new-bot-dialog.tsx";
 import { useInboxes } from "../inbox/inbox-api.ts";
 import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
 import { CommandPalette } from "./command-palette.tsx";
@@ -90,6 +93,7 @@ export function WorkbenchSidebar({
   current,
   sidebarCollapsed,
   selectedSpace,
+  selectedBotId,
   chrome,
   onCollapse,
 }: {
@@ -99,8 +103,10 @@ export function WorkbenchSidebar({
   /** Currently open terminal (standalone terminal page). */
   current: TerminalReference | undefined;
   sidebarCollapsed: boolean;
-  /** Space displayed in the workbench main area; undefined on a terminal page. */
+  /** Space displayed in the workbench main area; undefined on a terminal or Bot page. */
   selectedSpace: { environmentId: string; coreId: string; spaceId: string } | undefined;
+  /** Currently open Bot conversation ID, if viewing a Bot page. */
+  selectedBotId?: string | undefined;
   /** Footer entries and badge count provided by the platform shell. */
   chrome: {
     noticeCount: number;
@@ -108,18 +114,26 @@ export function WorkbenchSidebar({
   };
   onCollapse: () => void;
 }) {
-  const desktop = useWorkbench().host;
+  const workbench = useWorkbench();
+  const desktop = workbench.host;
   const nextHint = useShortcutHint("next-attention", desktop);
   const { computers, signedIn } = useComputers(directory, directoryError);
   const { filter, setFilter } = useComputerFilter();
   const visible = visibleComputers(computers, signedIn ? filter : "all");
-  const inboxes = useInboxes(visible.map(({ environmentId }) => environmentId));
+  const visibleEnvIds = visible.map(({ environmentId }) => environmentId);
+  const inboxes = useInboxes(visibleEnvIds);
+  const { bots } = useAccountBots(visibleEnvIds);
   const inbox = mergeInboxes(visible, inboxes);
   // Inbox row subtitles use a terminal -> Space mapping sharing the same layout queries as Spaces.
   const spaceNames = useTerminalSpaceNames(visible);
   const scope =
     visible.length === computers.length ? "All computers" : (visible[0]?.name ?? "All computers");
+  const [botsOpen, setBotsOpen] = useState(true);
   const [inboxOpen, setInboxOpen] = useState(true);
+  const [newBotOpen, setNewBotOpen] = useState(false);
+  const { hidden: botsHidden, hide: hideBots, show: showBots } = useBotsSidebarHidden();
+  const newBotTarget = visible.find(({ local }) => local) ??
+    visible[0] ?? { environmentId: workbench.environmentId, name: "This computer" };
   const { paletteOpen, paletteGeneration, openPalette, closePalette } = useWorkbenchOverlays();
   const settingsOpen = useSearch({ strict: false, select: (search) => !!search.settings });
   useShortcut("command-palette", () => {
@@ -148,7 +162,19 @@ export function WorkbenchSidebar({
           />
         ))}
         <SplitSidebar
-          aria-label="Inbox and Spaces"
+          aria-label={botsHidden ? "Inbox and Spaces" : "Bots, Spaces and Inbox"}
+          leading={
+            botsHidden
+              ? undefined
+              : buildBotsSidebarSection({
+                  bots,
+                  selectedBotId,
+                  open: botsOpen,
+                  onOpenChange: setBotsOpen,
+                  onNewBot: () => setNewBotOpen(true),
+                  onHide: hideBots,
+                })
+          }
           top={{
             slot: "sidebar-spaces",
             title: "Spaces",
@@ -211,12 +237,23 @@ export function WorkbenchSidebar({
           scope={scope}
           filtered={visible.length !== computers.length}
           entries={inbox.inbox?.entries ?? []}
+          bots={bots}
+          botsHidden={botsHidden}
+          onNewBot={() => setNewBotOpen(true)}
+          onShowBots={showBots}
           spaceNames={spaceNames}
           selectedSpace={
             selectedSpace && directory
               ? { environmentId: directory.environmentId, coreId: selectedSpace.coreId }
               : undefined
           }
+        />
+        <NewBotDialog
+          open={newBotOpen}
+          onOpenChange={setNewBotOpen}
+          environmentId={newBotTarget.environmentId}
+          computerName={newBotTarget.name}
+          onCreated={showBots}
         />
       </div>
     </aside>

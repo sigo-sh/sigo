@@ -10,6 +10,7 @@ export {
   type BrainPromptSection,
   type BrainSignalRequest,
   type BrainSignalResult,
+  type BrainStreamEvent,
   type BrainSubmissionHandle,
   type BrainSubmissionOutcome,
   type BrainSubmissionRequest,

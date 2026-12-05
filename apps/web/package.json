@@ -16,6 +16,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@sigo/access": "workspace:*",
     "@sigo/accounts": "workspace:*",
+    "@sigo/bots": "workspace:*",
     "@sigo/design-tokens": "workspace:*",
     "@sigo/environment": "workspace:*",
     "@sigo/keymap": "workspace:*",

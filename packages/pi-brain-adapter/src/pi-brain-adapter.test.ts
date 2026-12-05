@@ -344,7 +344,10 @@ describe("@sigo/pi-brain-adapter dual-SQLite tracer bullet", () => {
       });
       expect(replayHandle.submissionId).toBe(firstSubmissionId);
       const replayOutcome = await replayHandle.wait();
-      expect(replayOutcome).toEqual({ status: "done", answerText: "Hello from durable Pi brain!" });
+      expect(replayOutcome).toMatchObject({
+        status: "done",
+        answerText: "Hello from durable Pi brain!",
+      });
       expect(faux.callCount).toBe(1);
 
       await engine.close();
@@ -427,7 +430,7 @@ describe("@sigo/pi-brain-adapter dual-SQLite tracer bullet", () => {
         content: "Record artifact v1",
       });
       const outcome = await handle.wait();
-      expect(outcome).toEqual({ status: "done", answerText: "Artifact recorded." });
+      expect(outcome).toMatchObject({ status: "done", answerText: "Artifact recorded." });
       expect(sideEffectCount).toBe(1);
 
       // Idempotency receipt persisted in bots.sqlite keyed by (botId, piToolCallId).
@@ -457,7 +460,10 @@ describe("@sigo/pi-brain-adapter dual-SQLite tracer bullet", () => {
         operationId: "op-tool-2",
         content: "Retry tool call with same callId",
       });
-      expect(await secondTurn.wait()).toEqual({ status: "done", answerText: "Reused receipt." });
+      expect(await secondTurn.wait()).toMatchObject({
+        status: "done",
+        answerText: "Reused receipt.",
+      });
       expect(sideEffectCount).toBe(1);
 
       await engine.close();
@@ -765,7 +771,7 @@ describe("@sigo/pi-brain-adapter dual-SQLite tracer bullet", () => {
           content: "What rules apply before releasing?",
         })
       ).wait();
-      expect(continuation).toEqual({
+      expect(continuation).toMatchObject({
         status: "done",
         answerText: "Continuing seamlessly: CI must be green and pnpm is required.",
       });
@@ -844,12 +850,87 @@ describe("@sigo/pi-brain-adapter dual-SQLite tracer bullet", () => {
       })
     ).wait();
 
-    expect(outcome).toEqual({ status: "done", answerText: "Preview deployed for feat/bots." });
+    expect(outcome).toMatchObject({
+      status: "done",
+      answerText: "Preview deployed for feat/bots.",
+    });
     // First call did not expose deferred tool directly, only tool_search; second call exposed deploy_preview!
     expect(faux.recordedRequests[0]?.toolNames).toContain("tool_search");
     expect(faux.recordedRequests[0]?.toolNames).not.toContain("deploy_preview");
     expect(faux.recordedRequests[1]?.toolNames).toContain("deploy_preview");
 
     await engine.close();
+  });
+
+  test("streams partial updates, supports defaultResponder, and cleanly deletes bot sessions", async () => {
+    const dir = createTempDir();
+    const engineDbPath = join(dir, "pi-engine.sqlite");
+
+    const faux = createFauxBrainProvider({
+      tokensPerSecond: 1000,
+      defaultResponder: (request) => {
+        const lastUser = request.messages.toReversed().find((m) => m.role === "user");
+        return { kind: "text", text: `Reply to: ${lastUser?.text ?? "empty"}` };
+      },
+    });
+
+    const engine = await createPiBrainAdapter({
+      engineDbPath,
+      provider: faux,
+    });
+
+    await engine.ensureBotSession("bot-delete", {
+      model: faux.modelRef,
+      sections: [{ key: "soul", content: "You are helpful." }],
+    });
+
+    const observed: string[] = [];
+    const unsubscribe = engine.subscribeBotStream
+      ? await engine.subscribeBotStream("bot-delete", (event) => {
+          if (event.kind === "partial") observed.push(event.text);
+        })
+      : async () => {};
+
+    const outcome = await (
+      await engine.submitEvent({
+        botId: "bot-delete",
+        operationId: "op-del-1",
+        content: "Hello streaming world",
+      })
+    ).wait();
+    expect(outcome).toMatchObject({
+      status: "done",
+      answerText: "Reply to: Hello streaming world",
+    });
+    expect(outcome.status === "done" && typeof outcome.answerId === "string").toBe(true);
+    await unsubscribe();
+
+    await engine.deleteBotSession("bot-delete");
+    await expect(
+      engine.submitEvent({
+        botId: "bot-delete",
+        operationId: "op-del-2",
+        content: "Should fail after delete",
+      }),
+    ).rejects.toThrow(/No brain session initialized/);
+
+    await engine.close();
+
+    // After reopen, the deleted bot stays removed from SigoBotRegistryDoc.
+    const engine2 = await createPiBrainAdapter({
+      engineDbPath,
+      provider: faux,
+    });
+    const inspected = await engine2.inspectBot("bot-delete");
+    expect(inspected.activeTasks).toBe(0);
+    expect(inspected.parkedTools).toHaveLength(0);
+    await expect(
+      engine2.submitEvent({
+        botId: "bot-delete",
+        operationId: "op-del-3",
+        content: "Still gone",
+      }),
+    ).rejects.toThrow(/No brain session initialized/);
+    await engine2.close();
   });
 });

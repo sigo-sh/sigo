@@ -468,6 +468,18 @@
   z-index: 1;
   background: var(--surface-ground);
 }
+/* Bot conversation occupies the full right-hand canvas (both tabs and panes rows) without base <main> padding/max-width. */
+[data-slot="bot-chat-shell"] {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  min-height: 0;
+  min-width: 0;
+}
+[data-slot="bot-chat-shell"] main {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
 .window-scene-slot[data-scene-role="hidden"],
 .workbench-layer[data-layer-hidden] {
   clip-path: inset(100%);

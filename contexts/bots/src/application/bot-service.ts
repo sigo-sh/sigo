@@ -1,0 +1,844 @@
+import { randomBytes, randomUUID } from "node:crypto";
+
+import type {
+  BrainBotConfig,
+  BrainEnginePort,
+  BrainModelRef,
+  BrainPromptSection,
+  BrainSubmissionHandle,
+} from "@sigo/bot-tooling";
+
+import {
+  buildInitialMemoryMarkdown,
+  buildInitialSoulMarkdown,
+  buildOpeningAssistantMessage,
+  countMemoryNotes,
+  formatWorkedDuration,
+  truncatePreview,
+  type ActiveBotTurn,
+  type BotActivityEntry,
+  type BotConversationItem,
+  type BotDocument,
+  type BotDocumentKind,
+  type BotStreamEvent,
+  type BotSummary,
+  type CreateBotRequest,
+  type CreateBotResponse,
+  type GetBotResponse,
+  type SaveBotDocumentResponse,
+  type SendBotMessageRequest,
+  type SendBotMessageResponse,
+  type UpdateBotRequest,
+} from "../contract.ts";
+import type { BotFileStore } from "../infrastructure/bot-file-store.ts";
+import type { BotStore } from "../infrastructure/bot-store.ts";
+import { BOT_CORE_TOOL_PACK_NAME } from "./bot-tools.ts";
+
+export type BotServiceErrorCode = "bot_not_found" | "bot_paused" | "invalid_request";
+
+/** Typed domain error surfaced by `BotService` for stable HTTP error mapping. */
+export class BotServiceError extends Error {
+  readonly code: BotServiceErrorCode;
+
+  constructor(code: BotServiceErrorCode, message: string) {
+    super(message);
+    this.name = "BotServiceError";
+    this.code = code;
+  }
+}
+
+export interface BotServiceOptions {
+  readonly environmentId: string;
+  readonly environmentName: string;
+  readonly store: BotStore;
+  readonly files: BotFileStore;
+  readonly engine: BrainEnginePort;
+  readonly model: BrainModelRef;
+  readonly toolPackNames?: readonly string[];
+  readonly now?: () => number;
+}
+
+interface ActiveTurnTracker {
+  readonly turnId: string;
+  readonly startedAt: number;
+  partialText: string;
+  readonly activities: BotActivityEntry[];
+  readonly handles: Set<BrainSubmissionHandle>;
+  readonly settledAnswerIds: Set<string>;
+  inFlightCount: number;
+  unsubscribeStream: (() => Promise<void>) | undefined;
+}
+
+export interface BotService {
+  readonly environmentId: string;
+  getRevision(): number;
+  listBots(): BotSummary[];
+  getBot(botId: string): GetBotResponse | undefined;
+  createBot(input: CreateBotRequest): Promise<CreateBotResponse>;
+  sendMessage(input: SendBotMessageRequest): Promise<SendBotMessageResponse>;
+  markRead(botId: string, readSeq: number): BotSummary | undefined;
+  updateBot(input: UpdateBotRequest): BotSummary | undefined;
+  getDocument(botId: string, kind: BotDocumentKind): BotDocument | undefined;
+  saveDocument(
+    botId: string,
+    kind: BotDocumentKind,
+    content: string,
+  ): Promise<SaveBotDocumentResponse | undefined>;
+  deleteBot(botId: string): Promise<boolean>;
+  /** Called by `createBotCoreToolPack` when a Bot updates `MEMORY.md` during a turn. */
+  handleMemoryUpdated(
+    botId: string,
+    receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }>,
+  ): Promise<void>;
+  subscribe(listener: (event: BotStreamEvent) => void): () => void;
+  waitForTurnIdle(botId?: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+/**
+ * Pure request shape accepted by `createDefaultBotResponder`, mirroring `FauxRecordedRequest`
+ * without importing `@sigo/pi-brain-adapter` (preserving ADR-0031 package boundaries).
+ */
+export interface DefaultBotResponderRequest {
+  readonly systemPrompt: string;
+  readonly messages: readonly {
+    readonly role: "user" | "assistant" | "toolResult" | "system";
+    readonly text: string;
+    readonly toolName?: string;
+    readonly toolCallId?: string;
+  }[];
+  readonly toolNames: readonly string[];
+}
+
+export type DefaultBotResponderStep =
+  | { readonly kind: "text"; readonly text: string }
+  | {
+      readonly kind: "tool_call";
+      readonly id?: string;
+      readonly name: string;
+      readonly args: Record<string, unknown>;
+      readonly text?: string;
+    };
+
+/**
+ * Deterministic default responder for Stage 2 Companion runtime before real provider drivers (Stage 5).
+ * Calls `bot_update_memory` when the user asks the Bot to remember something, and otherwise replies
+ * concisely referencing the Bot's identity and the user's message(s) (including steered interjections).
+ */
+export function createDefaultBotResponder(): (
+  request: DefaultBotResponderRequest,
+) => DefaultBotResponderStep {
+  return (request) => {
+    const soulMatch = /<soul>[\s\S]*?^#\s+([^\n]+)/m.exec(request.systemPrompt);
+    const botName = soulMatch?.[1]?.trim() || "Bot";
+
+    const lastMsg = request.messages[request.messages.length - 1];
+    if (lastMsg?.role === "toolResult" && lastMsg.toolName === "bot_update_memory") {
+      return {
+        kind: "text",
+        text: `Got it — I saved that to MEMORY.md and will apply it going forward.`,
+      };
+    }
+
+    // Collect trailing user messages since the last assistant/tool message (captures steered interjections too).
+    const trailingUserTexts: string[] = [];
+    for (let i = request.messages.length - 1; i >= 0; i -= 1) {
+      const msg = request.messages[i];
+      if (!msg) continue;
+      if (msg.role === "user") trailingUserTexts.unshift(msg.text.trim());
+      else break;
+    }
+    const combinedUser = trailingUserTexts.join(" / ").trim();
+    const lastUser = trailingUserTexts[trailingUserTexts.length - 1] ?? "";
+
+    const rememberMatch =
+      /^(?:please\s+)?(?:remember|save to memory|note in memory)[:\s-]+(.+)$/i.exec(lastUser);
+    if (rememberMatch?.[1] && request.toolNames.includes("bot_update_memory")) {
+      const entry = rememberMatch[1].trim();
+      return {
+        kind: "tool_call",
+        id: `mem_call_${randomBytes(4).toString("hex")}`,
+        name: "bot_update_memory",
+        args: {
+          entry,
+          summary: `Saved to MEMORY.md: ${entry}`,
+        },
+      };
+    }
+
+    if (trailingUserTexts.length > 1) {
+      return {
+        kind: "text",
+        text: `${botName} updated course with your follow-up: "${combinedUser}".`,
+      };
+    }
+
+    return {
+      kind: "text",
+      text: `${botName} received: "${lastUser || "your message"}". Ready for the next step.`,
+    };
+  };
+}
+
+/** Construct the authoritative `@sigo/bots` application service. */
+export function createBotService(options: BotServiceOptions): BotService {
+  const clock = options.now ?? (() => Date.now());
+  const toolPackNames = options.toolPackNames ?? [BOT_CORE_TOOL_PACK_NAME];
+  let revision = 0;
+  const listeners = new Set<(event: BotStreamEvent) => void>();
+  const activeTurns = new Map<string, ActiveTurnTracker>();
+  const pendingSettlements = new Set<Promise<void>>();
+  let closed = false;
+
+  function nextRev(): number {
+    revision += 1;
+    return revision;
+  }
+
+  function emit(event: BotStreamEvent): void {
+    for (const listener of listeners) {
+      try {
+        listener(event);
+      } catch {
+        // Isolate subscriber exceptions so one failing stream does not disrupt other observers.
+      }
+    }
+  }
+
+  function buildDocuments(bot: BotSummary): BotDocument[] {
+    const soulContent = options.files.readDocument(bot.id, "soul") ?? "";
+    const memoryContent = options.files.readDocument(bot.id, "memory") ?? "";
+    return [
+      {
+        kind: "soul",
+        fileName: "SOUL.md",
+        content: soulContent,
+        updatedAt: bot.soulUpdatedAt,
+        updatedBy: bot.soulUpdatedBy,
+      },
+      {
+        kind: "memory",
+        fileName: "MEMORY.md",
+        content: memoryContent,
+        updatedAt: bot.memoryUpdatedAt,
+        updatedBy: bot.memoryUpdatedBy,
+      },
+    ];
+  }
+
+  function buildBrainConfig(bot: BotSummary): BrainBotConfig {
+    const soul = options.files.readDocument(bot.id, "soul") ?? "";
+    const memory = options.files.readDocument(bot.id, "memory") ?? "";
+    const sections: BrainPromptSection[] = [];
+    if (soul.trim().length > 0) sections.push({ key: "soul", content: soul });
+    if (memory.trim().length > 0) sections.push({ key: "memory", content: memory });
+    return {
+      model: options.model,
+      instructions: `You are ${bot.name}, a Sigo Bot operating in a single continuous conversation.`,
+      sections,
+      toolPackNames,
+    };
+  }
+
+  function activeTurnSnapshot(botId: string): ActiveBotTurn | null {
+    const tracker = activeTurns.get(botId);
+    if (!tracker) return null;
+    return {
+      turnId: tracker.turnId,
+      startedAt: tracker.startedAt,
+      partialText: tracker.partialText,
+    };
+  }
+
+  function listBots(): BotSummary[] {
+    return options.store.listBots();
+  }
+
+  function getBot(botId: string): GetBotResponse | undefined {
+    const bot = options.store.getBot(botId);
+    if (!bot) return undefined;
+    return {
+      bot,
+      items: options.store.listItems(botId),
+      documents: buildDocuments(bot),
+      activeTurn: activeTurnSnapshot(botId),
+    };
+  }
+
+  async function createBot(input: CreateBotRequest): Promise<CreateBotResponse> {
+    const timestamp = clock();
+    const botId = `bot_${randomBytes(6).toString("hex")}`;
+    const runtime = input.runtime ?? "local";
+    const agentDriver = input.agentDriver ?? "claude-code";
+    const responsibility = input.responsibility?.trim() ?? "";
+
+    const soulContent = buildInitialSoulMarkdown({
+      name: input.name,
+      preset: input.preset,
+      responsibility,
+      importedSoul: input.imports?.soul,
+      importedAgents: input.imports?.agents,
+    });
+    const memoryContent = buildInitialMemoryMarkdown(input.imports?.memory);
+    const memoryNoteCount = countMemoryNotes(memoryContent);
+
+    options.files.writeDocument(botId, "soul", soulContent);
+    options.files.writeDocument(botId, "memory", memoryContent);
+
+    const openingTurnId = `turn_${randomUUID().slice(0, 12)}`;
+    const runtimeLabel =
+      runtime === "cloud" ? "cloud environment" : options.environmentName || "this computer";
+    const openingText = buildOpeningAssistantMessage({
+      name: input.name,
+      preset: input.preset,
+      responsibility,
+    });
+
+    const { bot, items } = options.store.sqlite.transaction((tx) => {
+      options.store.insertBot(
+        {
+          id: botId,
+          environmentId: options.environmentId,
+          name: input.name,
+          preset: input.preset,
+          avatar: input.avatar,
+          responsibility,
+          runtime,
+          agentDriver,
+          status: "active",
+          now: timestamp,
+          memoryNoteCount,
+        },
+        tx,
+      );
+
+      const notice = options.store.appendItem(
+        botId,
+        {
+          kind: "system_notice",
+          id: `item_${randomUUID().slice(0, 12)}`,
+          code: "created",
+          text: `Just created · running on ${runtimeLabel}`,
+          createdAt: timestamp,
+        },
+        { markRead: true, activityAt: timestamp },
+        tx,
+      );
+
+      const greeting = options.store.appendItem(
+        botId,
+        {
+          kind: "assistant_message",
+          id: `item_${randomUUID().slice(0, 12)}`,
+          turnId: openingTurnId,
+          text: openingText,
+          createdAt: timestamp,
+        },
+        {
+          preview: truncatePreview(openingText),
+          markRead: true,
+          activityAt: timestamp,
+        },
+        tx,
+      );
+
+      return { bot: greeting.bot, items: [notice.item, greeting.item] };
+    });
+
+    await options.engine.ensureBotSession(botId, buildBrainConfig(bot));
+
+    emit({
+      kind: "bots_updated",
+      revision: nextRev(),
+      bots: listBots(),
+    });
+
+    return {
+      bot,
+      items,
+      documents: buildDocuments(bot),
+    };
+  }
+
+  async function ensureTracker(
+    botId: string,
+    turnId: string,
+    startedAt: number,
+  ): Promise<ActiveTurnTracker> {
+    const existing = activeTurns.get(botId);
+    if (existing) return existing;
+
+    const tracker: ActiveTurnTracker = {
+      turnId,
+      startedAt,
+      partialText: "",
+      activities: [],
+      handles: new Set(),
+      settledAnswerIds: new Set(),
+      inFlightCount: 0,
+      unsubscribeStream: undefined,
+    };
+    activeTurns.set(botId, tracker);
+
+    if (options.engine.subscribeBotStream) {
+      tracker.unsubscribeStream = await options.engine.subscribeBotStream(botId, (streamEvent) => {
+        if (activeTurns.get(botId) !== tracker) return;
+        if (streamEvent.kind === "partial") {
+          tracker.partialText = streamEvent.text;
+          emit({
+            kind: "turn_delta",
+            revision: nextRev(),
+            botId,
+            turnId: tracker.turnId,
+            text: streamEvent.text,
+          });
+        }
+      });
+    }
+    return tracker;
+  }
+
+  function trackSettlement(
+    botId: string,
+    turnId: string,
+    tracker: ActiveTurnTracker,
+    handle: BrainSubmissionHandle,
+  ): void {
+    tracker.handles.add(handle);
+    tracker.inFlightCount += 1;
+
+    const task = (async () => {
+      let finalStatus: "done" | "unanswered" | "aborted" = "done";
+      try {
+        const outcome = await handle.wait();
+        const finishedAt = clock();
+        if (closed || !options.store.getBot(botId)) return;
+
+        if (outcome.status === "done") {
+          const answerKey = outcome.answerId ?? `${turnId}:${outcome.answerText}`;
+          const alreadyPersisted = tracker.settledAnswerIds.has(answerKey);
+          tracker.settledAnswerIds.add(answerKey);
+
+          if (!alreadyPersisted) {
+            const elapsedMs = Math.max(0, finishedAt - tracker.startedAt);
+            const activitiesToPersist = tracker.activities.splice(0, tracker.activities.length);
+            const appendedItems: BotConversationItem[] = [];
+            let latestBot = options.store.getBot(botId);
+
+            options.store.sqlite.transaction((tx) => {
+              if (activitiesToPersist.length > 0) {
+                const activityResult = options.store.appendItem(
+                  botId,
+                  {
+                    kind: "activity_summary",
+                    id: `item_${randomUUID().slice(0, 12)}`,
+                    turnId,
+                    label: formatWorkedDuration(elapsedMs),
+                    durationMs: elapsedMs,
+                    entries: activitiesToPersist,
+                    createdAt: finishedAt,
+                  },
+                  { activityAt: finishedAt },
+                  tx,
+                );
+                appendedItems.push(activityResult.item);
+                latestBot = activityResult.bot;
+              }
+
+              const replyText = outcome.answerText.trim();
+              if (replyText.length > 0) {
+                const assistantResult = options.store.appendItem(
+                  botId,
+                  {
+                    kind: "assistant_message",
+                    id: `item_${randomUUID().slice(0, 12)}`,
+                    turnId,
+                    text: replyText,
+                    durationMs: elapsedMs,
+                    createdAt: finishedAt,
+                  },
+                  {
+                    preview: truncatePreview(replyText),
+                    activityAt: finishedAt,
+                  },
+                  tx,
+                );
+                appendedItems.push(assistantResult.item);
+                latestBot = assistantResult.bot;
+              }
+              options.store.settleTurn(turnId, "done", finishedAt, tx);
+            });
+
+            for (const item of appendedItems) {
+              emit({
+                kind: "conversation_item",
+                revision: nextRev(),
+                botId,
+                item,
+              });
+            }
+            if (latestBot) {
+              emit({
+                kind: "turn_finished",
+                revision: nextRev(),
+                botId,
+                turnId,
+                status: "done",
+                bot: latestBot,
+              });
+              emit({
+                kind: "bots_updated",
+                revision: nextRev(),
+                bots: listBots(),
+              });
+            }
+          } else {
+            options.store.settleTurn(turnId, "done", finishedAt);
+          }
+        } else {
+          finalStatus = outcome.reason === "aborted" ? "aborted" : "unanswered";
+          options.store.settleTurn(turnId, finalStatus, finishedAt);
+          const bot = options.store.getBot(botId);
+          if (bot) {
+            emit({
+              kind: "turn_finished",
+              revision: nextRev(),
+              botId,
+              turnId,
+              status: finalStatus,
+              bot,
+            });
+          }
+        }
+      } catch {
+        const finishedAt = clock();
+        options.store.settleTurn(turnId, "unanswered", finishedAt);
+        const bot = options.store.getBot(botId);
+        if (bot && !closed) {
+          emit({
+            kind: "turn_finished",
+            revision: nextRev(),
+            botId,
+            turnId,
+            status: "unanswered",
+            bot,
+          });
+        }
+      } finally {
+        tracker.handles.delete(handle);
+        tracker.inFlightCount -= 1;
+        if (tracker.inFlightCount <= 0 && activeTurns.get(botId) === tracker) {
+          activeTurns.delete(botId);
+          const unsub = tracker.unsubscribeStream;
+          tracker.unsubscribeStream = undefined;
+          if (unsub) {
+            await unsub().catch(() => undefined);
+          }
+        }
+      }
+    })();
+
+    pendingSettlements.add(task);
+    void task.finally(() => {
+      pendingSettlements.delete(task);
+    });
+  }
+
+  async function sendMessage(input: SendBotMessageRequest): Promise<SendBotMessageResponse> {
+    const bot = options.store.getBot(input.botId);
+    if (!bot) {
+      throw new BotServiceError("bot_not_found", `Bot "${input.botId}" not found.`);
+    }
+    if (bot.status === "paused" || bot.status === "quota_exhausted") {
+      throw new BotServiceError("bot_paused", `Bot "${bot.name}" is paused.`);
+    }
+
+    // Idempotent replay on operationId.
+    const existingTurn = options.store.getTurnByOperationId(input.operationId);
+    if (existingTurn) {
+      const existingItem = options.store.findItemByTurnAndKind(
+        input.botId,
+        existingTurn.id,
+        "user_message",
+      );
+      if (existingItem) {
+        return {
+          bot,
+          turnId: existingTurn.id,
+          userItem: existingItem,
+          steered: existingItem.kind === "user_message" && existingItem.steered === true,
+        };
+      }
+    }
+
+    const timestamp = clock();
+    const runningTracker = activeTurns.get(input.botId);
+    const steered = runningTracker !== undefined;
+    const turnId = `turn_${randomUUID().slice(0, 12)}`;
+
+    const { userItem, updatedBot } = options.store.sqlite.transaction((tx) => {
+      options.store.insertTurn(
+        {
+          id: turnId,
+          botId: input.botId,
+          operationId: input.operationId,
+          kind: "user",
+          startedAt: timestamp,
+        },
+        tx,
+      );
+      if (steered && runningTracker) {
+        options.store.incrementTurnSteering(runningTracker.turnId, tx);
+      }
+      const appended = options.store.appendItem(
+        input.botId,
+        {
+          kind: "user_message",
+          id: `item_${randomUUID().slice(0, 12)}`,
+          turnId,
+          text: input.text,
+          ...(steered && { steered: true }),
+          createdAt: timestamp,
+        },
+        {
+          preview: truncatePreview(input.text),
+          markRead: true,
+          activityAt: timestamp,
+        },
+        tx,
+      );
+      return { userItem: appended.item, updatedBot: appended.bot };
+    });
+
+    await options.engine.ensureBotSession(input.botId, buildBrainConfig(updatedBot));
+    const tracker = await ensureTracker(input.botId, turnId, timestamp);
+    if (steered) {
+      tracker.activities.push({
+        kind: "turn_steered",
+        id: `steer_${randomUUID().slice(0, 12)}`,
+        summary: `Steered active turn with: ${truncatePreview(input.text, 80)}`,
+        createdAt: timestamp,
+      });
+    }
+
+    emit({
+      kind: "conversation_item",
+      revision: nextRev(),
+      botId: input.botId,
+      item: userItem,
+    });
+    emit({
+      kind: "bots_updated",
+      revision: nextRev(),
+      bots: listBots(),
+    });
+
+    const handle = await options.engine.submitEvent({
+      botId: input.botId,
+      operationId: input.operationId,
+      content: input.text,
+      whenBusy: "steer",
+      metadata: { turnId, steered },
+    });
+
+    trackSettlement(input.botId, turnId, tracker, handle);
+
+    return {
+      bot: updatedBot,
+      turnId,
+      userItem,
+      steered,
+    };
+  }
+
+  function markRead(botId: string, readSeq: number): BotSummary | undefined {
+    const updated = options.store.markRead(botId, readSeq);
+    if (!updated) return undefined;
+    emit({
+      kind: "bots_updated",
+      revision: nextRev(),
+      bots: listBots(),
+    });
+    return updated;
+  }
+
+  function updateBot(input: UpdateBotRequest): BotSummary | undefined {
+    const timestamp = clock();
+    let updated: BotSummary | undefined;
+    if (input.action === "pause") {
+      updated = options.store.setStatus(input.botId, "paused", timestamp);
+    } else if (input.action === "resume") {
+      updated = options.store.setStatus(input.botId, "active", timestamp);
+    } else if (input.action === "rename") {
+      if (!input.name) {
+        throw new BotServiceError("invalid_request", "Rename requires a non-empty name.");
+      }
+      updated = options.store.renameBot(input.botId, input.name, timestamp);
+    }
+    if (!updated) return undefined;
+    emit({
+      kind: "bots_updated",
+      revision: nextRev(),
+      bots: listBots(),
+    });
+    return updated;
+  }
+
+  function getDocument(botId: string, kind: BotDocumentKind): BotDocument | undefined {
+    const bot = options.store.getBot(botId);
+    if (!bot) return undefined;
+    const docs = buildDocuments(bot);
+    return docs.find((doc) => doc.kind === kind);
+  }
+
+  async function saveDocument(
+    botId: string,
+    kind: BotDocumentKind,
+    content: string,
+  ): Promise<SaveBotDocumentResponse | undefined> {
+    const existing = options.store.getBot(botId);
+    if (!existing) return undefined;
+    const timestamp = clock();
+    options.files.writeDocument(botId, kind, content);
+    const noteCount = kind === "memory" ? countMemoryNotes(content) : undefined;
+    const updated = options.store.recordDocumentSaved(botId, kind, "user", timestamp, noteCount);
+    if (!updated) return undefined;
+
+    await options.engine.ensureBotSession(botId, buildBrainConfig(updated));
+
+    const documents = buildDocuments(updated);
+    const doc = documents.find((item) => item.kind === kind);
+    if (!doc) return undefined;
+
+    emit({
+      kind: "documents_updated",
+      revision: nextRev(),
+      botId,
+      documents,
+      bot: updated,
+    });
+    emit({
+      kind: "bots_updated",
+      revision: nextRev(),
+      bots: listBots(),
+    });
+
+    return { document: doc, bot: updated };
+  }
+
+  async function handleMemoryUpdated(
+    botId: string,
+    receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }>,
+  ): Promise<void> {
+    const tracker = activeTurns.get(botId);
+    if (tracker) {
+      tracker.activities.push(receipt);
+    }
+    const bot = options.store.getBot(botId);
+    if (!bot) return;
+
+    // Refresh brain prompt sections so subsequent turns immediately see updated MEMORY.md.
+    await options.engine.configureBotSession(botId, buildBrainConfig(bot)).catch(() => {
+      // Session may not be initialized if called during recovery; ensureBotSession refreshes next turn.
+    });
+
+    emit({
+      kind: "documents_updated",
+      revision: nextRev(),
+      botId,
+      documents: buildDocuments(bot),
+      bot,
+    });
+  }
+
+  async function deleteBot(botId: string): Promise<boolean> {
+    const existing = options.store.getBot(botId);
+    if (!existing) return false;
+
+    const tracker = activeTurns.get(botId);
+    if (tracker) {
+      activeTurns.delete(botId);
+      const unsub = tracker.unsubscribeStream;
+      tracker.unsubscribeStream = undefined;
+      if (unsub) {
+        await unsub().catch(() => undefined);
+      }
+      for (const handle of tracker.handles) {
+        await handle.abort().catch(() => undefined);
+      }
+    }
+
+    await options.engine.deleteBotSession(botId);
+    options.store.deleteBot(botId);
+    options.files.deleteBotFiles(botId);
+
+    emit({
+      kind: "bot_deleted",
+      revision: nextRev(),
+      botId,
+    });
+    emit({
+      kind: "bots_updated",
+      revision: nextRev(),
+      bots: listBots(),
+    });
+
+    return true;
+  }
+
+  function subscribe(listener: (event: BotStreamEvent) => void): () => void {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  async function waitForTurnIdle(botId?: string): Promise<void> {
+    if (pendingSettlements.size > 0) {
+      await Promise.allSettled(pendingSettlements);
+    }
+    await options.engine.waitForIdle(botId).catch(() => undefined);
+    if (pendingSettlements.size > 0) {
+      await Promise.allSettled(pendingSettlements);
+    }
+  }
+
+  async function close(): Promise<void> {
+    closed = true;
+    const handlesToAbort: BrainSubmissionHandle[] = [];
+    for (const tracker of activeTurns.values()) {
+      const unsub = tracker.unsubscribeStream;
+      tracker.unsubscribeStream = undefined;
+      if (unsub) {
+        await unsub().catch(() => undefined);
+      }
+      for (const handle of tracker.handles) {
+        handlesToAbort.push(handle);
+      }
+    }
+    activeTurns.clear();
+    await Promise.allSettled(handlesToAbort.map((handle) => handle.abort()));
+    if (pendingSettlements.size > 0) {
+      await Promise.allSettled(pendingSettlements);
+    }
+    listeners.clear();
+  }
+
+  return {
+    environmentId: options.environmentId,
+    getRevision: () => revision,
+    listBots,
+    getBot,
+    createBot,
+    sendMessage,
+    markRead,
+    updateBot,
+    getDocument,
+    saveDocument,
+    deleteBot,
+    handleMemoryUpdated,
+    subscribe,
+    waitForTurnIdle,
+    close,
+  };
+}

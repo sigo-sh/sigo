@@ -88,6 +88,12 @@ importers:
       '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
+      '@sigo/bot-tooling':
+        specifier: workspace:*
+        version: link:../../packages/bot-tooling
+      '@sigo/bots':
+        specifier: workspace:*
+        version: link:../../contexts/bots
       '@sigo/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
@@ -97,9 +103,15 @@ importers:
       '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
+      '@sigo/pi-brain-adapter':
+        specifier: workspace:*
+        version: link:../../packages/pi-brain-adapter
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/sqlite-store':
+        specifier: workspace:*
+        version: link:../../packages/sqlite-store
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
@@ -425,6 +437,9 @@ importers:
       '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
+      '@sigo/bots':
+        specifier: workspace:*
+        version: link:../../contexts/bots
       '@sigo/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens

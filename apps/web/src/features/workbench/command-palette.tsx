@@ -1,10 +1,13 @@
+import type { BotSummary } from "@sigo/bots/contract";
 import { isNavigationShortcut, type ShortcutId } from "@sigo/keymap";
 import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { Command as CommandIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
+  BotAvatar,
   Button,
   Command,
   CommandEmpty,
@@ -22,6 +25,7 @@ import {
   StatusDot,
   toast,
 } from "../../ui/index.ts";
+import { botLink } from "../bots/bot-links.ts";
 import { useStopAddPhone } from "../devices/add-phone.ts";
 import { AddPhoneDialog } from "../devices/desktop-add-phone.tsx";
 import { computerClient } from "../environment/environment-api.ts";
@@ -61,6 +65,7 @@ import { useWorkbench } from "./workbench-context.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
 const EMPTY_SPACE_NAMES: ReadonlyMap<string, string> = new Map();
+const EMPTY_BOTS: readonly BotSummary[] = [];
 
 /** Highlight matched substring in row title with accent color (DeskPalette board). */
 function Highlighted({ text, query }: { text: string; query: string }): ReactNode {
@@ -136,6 +141,10 @@ export function CommandPalette({
   scope,
   filtered,
   entries,
+  bots = EMPTY_BOTS,
+  botsHidden = false,
+  onNewBot,
+  onShowBots,
   spaceNames = EMPTY_SPACE_NAMES,
   selectedSpace,
 }: {
@@ -150,6 +159,14 @@ export function CommandPalette({
   filtered: boolean;
   /** Combined Inbox entries across visible computers (shared with the sidebar). */
   entries: readonly InboxEntry[];
+  /** Visible Bots across account computers for quick jump from Cmd+K. */
+  bots?: readonly BotSummary[];
+  /** Whether the sidebar Bots section is currently hidden. */
+  botsHidden?: boolean;
+  /** Opens the single-screen New Bot dialog. */
+  onNewBot?: (() => void) | undefined;
+  /** Restores the hidden Bots section in the sidebar. */
+  onShowBots?: (() => void) | undefined;
   /** Terminal -> Space name map (F4), shared with the sidebar Inbox. */
   spaceNames?: ReadonlyMap<string, string>;
   /** Selected Space in the sidebar: Cmd+K New Space shares placement rules with the group header `+` (SIGO-195 review A2). */
@@ -172,6 +189,7 @@ export function CommandPalette({
   const pendingId = useRef<string | undefined>(undefined);
   const pendingUnknown = useRef(false);
   const workbench = useWorkbench();
+  const navigate = useNavigate();
   const openScene = useOpenScene();
   const openTerminal = useTerminalNavigation();
   const { forgetFocus, ownsFocus, restoreFocus } = useWorkbenchOverlays();
@@ -236,7 +254,18 @@ export function CommandPalette({
       ? { targetLabel: spaceHome.directory.name || "This computer" }
       : { unavailableReason: "No available core" }),
   });
-  const actions = useActionPresentation();
+  const actions = useActionPresentation({
+    canCreateBot: Boolean(onNewBot),
+    botsHidden,
+  });
+  const botRows = filterPaletteRows(
+    bots.map((bot) => ({
+      id: `bot:${bot.environmentId}:${bot.id}`,
+      bot,
+      searchText: `${bot.name} ${bot.lastMessagePreview} ${bot.responsibility}`.toLowerCase(),
+    })),
+    query,
+  );
   const terminalRows = filterPaletteRows(terminals, query);
   const spaceRows = filterPaletteRows(
     perComputer.flatMap(({ directory, name, spaces: rows }) =>
@@ -336,7 +365,24 @@ export function CommandPalette({
       onOpenChange();
       return;
     }
+    if (row.id === "new-bot") {
+      closeAction.current = { generation };
+      onOpenChange();
+      onNewBot?.();
+      return;
+    }
+    if (row.id === "show-bots") {
+      closeAction.current = { generation };
+      onOpenChange();
+      onShowBots?.();
+      return;
+    }
     chooseShortcut(row.id);
+  }
+
+  function chooseBot(bot: BotSummary) {
+    closeForNavigation();
+    void navigate(botLink(bot.environmentId, bot.id));
   }
 
   function chooseShortcut(id: ShortcutId) {
@@ -417,6 +463,35 @@ export function CommandPalette({
             />
             <CommandList>
               <CommandEmpty>No results found</CommandEmpty>
+              {botRows.length > 0 && (
+                <CommandGroup heading="Bots">
+                  {botRows.map(({ id, bot }) => (
+                    <CommandItem
+                      key={id}
+                      value={id}
+                      onSelect={() => chooseBot(bot)}
+                      className="h-9 gap-2.5 px-2.5"
+                    >
+                      <BotAvatar
+                        seed={bot.avatar.seed}
+                        tone={bot.avatar.tone}
+                        size="sm"
+                        muted={bot.status === "paused"}
+                      />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                        <span className="truncate font-medium">
+                          <Highlighted text={bot.name} query={query} />
+                        </span>
+                        {bot.lastMessagePreview && (
+                          <span className="min-w-0 truncate text-body-sm text-fg-muted">
+                            {bot.lastMessagePreview}
+                          </span>
+                        )}
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
               {terminalRows.length > 0 && (
                 <CommandGroup heading="Terminals">
                   {terminalRows.map((row) => (

@@ -14,6 +14,7 @@ import {
   Avatar,
   AvatarFallback,
   Badge,
+  BotAvatar,
   Breadcrumb,
   BreadcrumbEllipsis,
   BreadcrumbItem,
@@ -870,6 +871,31 @@ function TabsGallery() {
   );
 }
 
+function BotAvatarGallery() {
+  return (
+    <>
+      <GalleryState title="Sizes and muted state">
+        <div className="flex items-center gap-3">
+          <BotAvatar seed={1} tone={1} size="xs" />
+          <BotAvatar seed={2} tone={2} size="sm" />
+          <BotAvatar seed={3} tone={3} size="md" />
+          <BotAvatar seed={4} tone={4} size="lg" />
+          <BotAvatar seed={5} tone={5} size="md" muted />
+        </div>
+      </GalleryState>
+      <GalleryState title="Five halftone accent tones">
+        <div className="flex items-center gap-3">
+          <BotAvatar seed={1} tone={1} size="sm" />
+          <BotAvatar seed={2} tone={2} size="sm" />
+          <BotAvatar seed={3} tone={3} size="sm" />
+          <BotAvatar seed={4} tone={4} size="sm" />
+          <BotAvatar seed={5} tone={5} size="sm" />
+        </div>
+      </GalleryState>
+    </>
+  );
+}
+
 export const layoutEntries = {
   accordion: {
     covers: [Accordion, AccordionContent, AccordionItem, AccordionTrigger],
@@ -984,6 +1010,7 @@ export const layoutEntries = {
     ],
     render: SidebarGallery,
   },
+  "bot-avatar": { covers: [BotAvatar], render: BotAvatarGallery },
   "split-sidebar": { covers: [SplitSidebar], render: SplitSidebarGallery },
   tabs: {
     covers: [Tabs, TabsContent, TabsList, TabsTrigger, FlatTabsList],

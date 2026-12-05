@@ -57,6 +57,12 @@ export interface CreateFauxBrainProviderOptions {
   readonly modelId?: string;
   readonly contextWindow?: number;
   readonly maxTokens?: number;
+  /** Optional fallback responder used whenever no scripted steps remain queued. */
+  readonly defaultResponder?: (
+    request: FauxRecordedRequest,
+  ) => FauxBrainStaticStep | Promise<FauxBrainStaticStep>;
+  /** Optional simulated streaming rate in tokens/sec for faux responses. */
+  readonly tokensPerSecond?: number;
 }
 
 /** Public Pi-free handle for scripting deterministic brain turns in tests. */
@@ -172,6 +178,7 @@ export function createFauxBrainProvider(
   const modelId = options.modelId ?? "faux-brain-1";
   const faux = fauxProvider({
     provider: providerName,
+    ...(options.tokensPerSecond !== undefined && { tokensPerSecond: options.tokensPerSecond }),
     models: [
       {
         id: modelId,
@@ -185,17 +192,40 @@ export function createFauxBrainProvider(
   models.setProvider(faux.provider);
 
   const recordedRequests: FauxRecordedRequest[] = [];
+  const scriptedQueue: FauxBrainStep[] = [];
+  const defaultResponder = options.defaultResponder;
 
-  function wrapStep(step: FauxBrainStep): FauxResponseStep {
+  function makeFallbackStep(): FauxResponseStep {
     return async (context, _options, state) => {
       const snapshot = snapshotContext(context, state.callCount);
       recordedRequests.push(snapshot);
-      if (step.kind === "fn") {
-        const resolved = await step.respond(snapshot);
-        return materializeStaticStep(resolved);
+      const next = scriptedQueue.shift();
+      try {
+        if (next) {
+          const resolved = next.kind === "fn" ? await next.respond(snapshot) : next;
+          return materializeStaticStep(resolved);
+        }
+        if (defaultResponder) {
+          const resolved = await defaultResponder(snapshot);
+          return materializeStaticStep(resolved);
+        }
+        return fauxAssistantMessage("");
+      } finally {
+        if (scriptedQueue.length > 0 || defaultResponder) {
+          faux.appendResponses([makeFallbackStep()]);
+        }
       }
-      return materializeStaticStep(step);
     };
+  }
+
+  function primeIfNeeded(): void {
+    if (faux.getPendingResponseCount() === 0 && (scriptedQueue.length > 0 || defaultResponder)) {
+      faux.appendResponses([makeFallbackStep()]);
+    }
+  }
+
+  if (defaultResponder) {
+    primeIfNeeded();
   }
 
   const handle: FauxBrainProviderHandle = {
@@ -207,10 +237,13 @@ export function createFauxBrainProvider(
       return recordedRequests;
     },
     queueResponses(steps: readonly FauxBrainStep[]): void {
-      faux.appendResponses(steps.map(wrapStep));
+      scriptedQueue.push(...steps);
+      primeIfNeeded();
     },
     setResponses(steps: readonly FauxBrainStep[]): void {
-      faux.setResponses(steps.map(wrapStep));
+      scriptedQueue.length = 0;
+      scriptedQueue.push(...steps);
+      faux.setResponses(scriptedQueue.length > 0 || defaultResponder ? [makeFallbackStep()] : []);
     },
   };
   bindFauxModels(handle, models);

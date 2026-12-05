@@ -1,0 +1,341 @@
+import type { BotConversationItem, BotDocumentKind } from "@sigo/bots/contract";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { BookMarked, ChevronRight, PanelRight, Pause, Wrench } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { BotAvatar, Button, cn, MessageComposer, Skeleton, toast } from "../../ui/index.ts";
+import { workbenchLink } from "../workbench/workbench-links.ts";
+import { BotHomePanel } from "./bot-home-panel.tsx";
+import { useBotConversation } from "./bots-api.ts";
+
+function ActivitySummaryRow({
+  item,
+}: {
+  item: Extract<BotConversationItem, { kind: "activity_summary" }>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div data-slot="bot-activity-summary" className="flex flex-col items-start gap-2">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className="inline-flex h-6.5 cursor-pointer items-center gap-1.5 rounded-capsule border-0 bg-fill-regular px-2.5 text-body text-fg-muted transition-colors outline-none hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus"
+      >
+        <span>{item.label}</span>
+        <ChevronRight
+          aria-hidden="true"
+          className={cn("size-3 transition-transform", expanded && "rotate-90")}
+        />
+      </button>
+      {expanded && (
+        <div
+          data-slot="bot-activity-details"
+          className="flex w-full flex-col gap-1.5 rounded-card bg-fill-regular px-3.5 py-2.5 text-body-sm text-fg-muted"
+        >
+          {item.entries.map((entry) => (
+            <div
+              key={entry.id}
+              data-slot={`activity-${entry.kind}`}
+              className="flex items-start gap-2"
+            >
+              {entry.kind === "memory_receipt" ? (
+                <BookMarked aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-accent" />
+              ) : (
+                <Wrench aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-fg-subtle" />
+              )}
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-fg">{entry.summary}</span>
+                {entry.kind === "memory_receipt" && (
+                  <span className="font-mono text-caption text-fg-subtle">{entry.addedLine}</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Single continuous Bot conversation view (DeskBotChat board, Decisions 0050, 0051, 0055).
+ * Floating top Bot name capsule toggles the collapsible right-hand Bot home panel.
+ */
+export function BotChatView({
+  environmentId,
+  botId,
+  leading,
+}: {
+  environmentId: string;
+  botId: string;
+  /** Leading expand-sidebar button shown when the sidebar is collapsed. */
+  leading: ReactNode;
+}) {
+  const navigate = useNavigate();
+  const [homeOpen, setHomeOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const { view, isLoading, isError, sendMessage, markRead, updateBot, saveDocument, deleteBot } =
+    useBotConversation(environmentId, botId);
+
+  const { bot, items, documents, activeTurn, deleted } = view;
+
+  // Sync multi-device read boundary automatically while viewing this conversation.
+  const lastMarkedRef = useRef<{ botId: string; seq: number }>({ botId: "", seq: 0 });
+  const botUnread = bot?.unread ?? false;
+  const latestSeq = bot?.lastMessageSeq ?? 0;
+  useEffect(() => {
+    if (!bot || !botUnread) return;
+    if (lastMarkedRef.current.botId === bot.id && latestSeq <= lastMarkedRef.current.seq) return;
+    lastMarkedRef.current = { botId: bot.id, seq: latestSeq };
+    markRead.mutate(latestSeq);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per unread seq boundary
+  }, [bot?.id, botUnread, latestSeq]);
+
+  // Keep latest message / streaming reply in view.
+  const scrollSignal = `${items.length}:${activeTurn?.partialText.length ?? 0}`;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [scrollSignal]);
+
+  if (isLoading) {
+    return (
+      <main
+        aria-label="Loading Bot session"
+        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-surface-ground p-8"
+      >
+        <Skeleton className="h-8 w-48 rounded-capsule" />
+        <Skeleton className="h-4 w-72" />
+      </main>
+    );
+  }
+
+  if (deleted || isError || !bot) {
+    return (
+      <main
+        data-slot="bot-not-found"
+        aria-label="Bot unavailable"
+        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-surface-ground p-8 text-center"
+      >
+        <h1 className="m-0 text-title font-semibold text-fg">Bot is no longer available</h1>
+        <p className="m-0 text-body text-fg-muted">
+          This Bot may have been deleted or its computer is currently unreachable.
+        </p>
+        <Link
+          {...workbenchLink(environmentId)}
+          className="inline-flex h-8 items-center rounded-capsule bg-fill-regular px-4 text-label font-medium text-fg! no-underline hover:bg-fill-hover"
+        >
+          Back to workbench
+        </Link>
+      </main>
+    );
+  }
+
+  const isPaused = bot.status === "paused";
+  const pillNote = isPaused ? "Paused" : bot.runtime === "cloud" ? "Cloud environment" : "Local";
+
+  function handleSend(text: string) {
+    sendMessage.mutate(text, {
+      onError() {
+        toast.error("Could not send message. Please try again.");
+      },
+    });
+  }
+
+  async function handleSaveDocument(kind: BotDocumentKind, content: string) {
+    await saveDocument.mutateAsync({ kind, content });
+    toast.success(`Saved ${kind === "soul" ? "SOUL.md" : "MEMORY.md"}`);
+  }
+
+  function handleTogglePause() {
+    updateBot.mutate(
+      { action: isPaused ? "resume" : "pause" },
+      {
+        onSuccess(res) {
+          toast.success(
+            res.bot.status === "paused" ? `${res.bot.name} paused` : `${res.bot.name} resumed`,
+          );
+        },
+        onError() {
+          toast.error("Could not update Bot status.");
+        },
+      },
+    );
+  }
+
+  function handleDelete() {
+    deleteBot.mutate(undefined, {
+      onSuccess() {
+        toast.success(`Deleted ${bot?.name ?? "Bot"}`);
+        void navigate(workbenchLink(environmentId));
+      },
+      onError() {
+        toast.error("Could not delete Bot.");
+      },
+    });
+  }
+
+  return (
+    <div data-slot="bot-chat-shell" className="flex min-h-0 min-w-0 flex-1 bg-surface-ground">
+      <main
+        aria-label={`${bot.name} session`}
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-ground"
+      >
+        {/* Top floating header: collapsed sidebar leading control + centered Bot capsule + Home toggle */}
+        <header
+          data-slot="bot-chat-header"
+          className="relative flex h-13 flex-none items-center justify-center px-4"
+        >
+          {leading && <div className="absolute left-3 flex items-center gap-1">{leading}</div>}
+          <button
+            type="button"
+            data-slot="bot-header-capsule"
+            aria-expanded={homeOpen}
+            aria-controls="bot-home"
+            onClick={() => setHomeOpen((open) => !open)}
+            className="flex h-8.5 cursor-pointer items-center gap-2 rounded-capsule border-0 bg-surface-popover pr-3.5 pl-2 text-body-lg text-fg shadow-rest ring-1 ring-line-hair transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus"
+          >
+            <BotAvatar seed={bot.avatar.seed} tone={bot.avatar.tone} size="sm" muted={isPaused} />
+            <span className="font-semibold">{bot.name}</span>
+            <span className="text-label font-normal text-fg-subtle">{pillNote}</span>
+          </button>
+          <div className="absolute right-4 flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Home"
+              aria-pressed={homeOpen}
+              aria-controls="bot-home"
+              onClick={() => setHomeOpen((open) => !open)}
+              className={cn(
+                "grid size-8.5 cursor-pointer place-items-center rounded-capsule border-0 shadow-rest ring-1 ring-line-hair transition-colors outline-none focus-visible:ring-2 focus-visible:ring-line-focus",
+                homeOpen
+                  ? "bg-fill-strong text-fg"
+                  : "bg-surface-popover text-fg-muted hover:text-fg",
+              )}
+            >
+              <PanelRight aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable message stream (max-width 680px = 170 spacing units) */}
+        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-auto">
+          <div className="mx-auto mt-auto flex w-full max-w-170 flex-col gap-4 px-8 pt-4 pb-4">
+            {items.map((item) => {
+              if (item.kind === "system_notice") {
+                return (
+                  <div
+                    key={item.id}
+                    role="separator"
+                    aria-label="Notice"
+                    className="flex items-center gap-2.5 text-caption text-fg-subtle"
+                  >
+                    <span className="h-px flex-1 bg-line-hair" />
+                    <span>{item.text}</span>
+                    <span className="h-px flex-1 bg-line-hair" />
+                  </div>
+                );
+              }
+              if (item.kind === "user_message") {
+                return (
+                  <div
+                    key={item.id}
+                    data-slot="bot-user-message"
+                    data-steered={item.steered ? "true" : undefined}
+                    className="max-w-[78%] self-end rounded-bubble bg-fill-regular px-4 py-2 text-body-lg whitespace-pre-wrap text-fg"
+                  >
+                    {item.text}
+                  </div>
+                );
+              }
+              if (item.kind === "activity_summary") {
+                return <ActivitySummaryRow key={item.id} item={item} />;
+              }
+              return (
+                <p
+                  key={item.id}
+                  data-slot="bot-assistant-message"
+                  className="m-0 text-body-lg whitespace-pre-wrap text-fg"
+                >
+                  {item.text}
+                </p>
+              );
+            })}
+
+            {activeTurn && (
+              <div
+                data-slot="bot-streaming-reply"
+                role="status"
+                aria-live="polite"
+                className="flex flex-col gap-1 text-body-lg whitespace-pre-wrap text-fg"
+              >
+                {activeTurn.partialText ? (
+                  <p className="m-0 text-body-lg whitespace-pre-wrap text-fg">
+                    {activeTurn.partialText}
+                  </p>
+                ) : (
+                  <span className="text-body text-fg-subtle">{bot.name} is thinking…</span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom composer or paused notice */}
+        <div className="mx-auto flex w-full max-w-170 flex-none flex-col gap-2.5 px-8 pt-2 pb-5">
+          {isPaused ? (
+            <section
+              aria-label={`${bot.name} paused`}
+              className="flex items-center justify-between gap-3 rounded-card bg-surface-popover px-4.5 py-3.5 shadow-rest ring-1 ring-line-hair"
+            >
+              <div className="flex items-center gap-3">
+                <span className="grid size-8 flex-none place-items-center rounded-capsule bg-fill-regular text-fg-muted">
+                  <Pause aria-hidden="true" className="size-4" />
+                </span>
+                <div className="flex flex-col">
+                  <span className="text-body font-semibold text-fg">{bot.name} is paused</span>
+                  <span className="text-label text-fg-muted">
+                    History and Materials remain viewable. Resume to continue chatting.
+                  </span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="small"
+                variant="primary"
+                disabled={updateBot.isPending}
+                onClick={handleTogglePause}
+              >
+                Resume
+              </Button>
+            </section>
+          ) : (
+            <MessageComposer
+              label={`Message ${bot.name}`}
+              placeholder="Assign work, ask a follow-up, or say a settings change"
+              onSend={handleSend}
+            />
+          )}
+        </div>
+      </main>
+
+      {homeOpen && (
+        <BotHomePanel
+          bot={bot}
+          documents={documents}
+          savingDocument={saveDocument.isPending}
+          updatingBot={updateBot.isPending}
+          deletingBot={deleteBot.isPending}
+          onClose={() => setHomeOpen(false)}
+          onSaveDocument={handleSaveDocument}
+          onTogglePause={handleTogglePause}
+          onDelete={handleDelete}
+        />
+      )}
+    </div>
+  );
+}

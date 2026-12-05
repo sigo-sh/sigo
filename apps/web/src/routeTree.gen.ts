@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from "./routes/index";
 import { Route as DeviceRouteImport } from "./routes/device";
 import { Route as LoginRouteImport } from "./routes/login";
 import { Route as ComputersEnvironmentIdRouteImport } from "./routes/computers.$environmentId";
+import { Route as ComputersEnvironmentIdBotsBotIdRouteImport } from "./routes/computers.$environmentId.bots.$botId";
 import { Route as ComputersEnvironmentIdTerminalsCoreIdTerminalIdRouteImport } from "./routes/computers.$environmentId.terminals.$coreId.$terminalId";
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,12 @@ const ComputersEnvironmentIdRoute = ComputersEnvironmentIdRouteImport.update({
   path: "/computers/$environmentId",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ComputersEnvironmentIdBotsBotIdRoute =
+  ComputersEnvironmentIdBotsBotIdRouteImport.update({
+    id: "/bots/$botId",
+    path: "/bots/$botId",
+    getParentRoute: () => ComputersEnvironmentIdRoute,
+  } as any);
 const ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute =
   ComputersEnvironmentIdTerminalsCoreIdTerminalIdRouteImport.update({
     id: "/terminals/$coreId/$terminalId",
@@ -47,6 +54,7 @@ export interface FileRoutesByFullPath {
   "/device": typeof DeviceRoute;
   "/login": typeof LoginRoute;
   "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
+  "/computers/$environmentId/bots/$botId": typeof ComputersEnvironmentIdBotsBotIdRoute;
   "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRoutesByTo {
@@ -54,6 +62,7 @@ export interface FileRoutesByTo {
   "/device": typeof DeviceRoute;
   "/login": typeof LoginRoute;
   "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
+  "/computers/$environmentId/bots/$botId": typeof ComputersEnvironmentIdBotsBotIdRoute;
   "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRoutesById {
@@ -62,6 +71,7 @@ export interface FileRoutesById {
   "/device": typeof DeviceRoute;
   "/login": typeof LoginRoute;
   "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
+  "/computers/$environmentId/bots/$botId": typeof ComputersEnvironmentIdBotsBotIdRoute;
   "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRouteTypes {
@@ -71,6 +81,7 @@ export interface FileRouteTypes {
     | "/device"
     | "/login"
     | "/computers/$environmentId"
+    | "/computers/$environmentId/bots/$botId"
     | "/computers/$environmentId/terminals/$coreId/$terminalId";
   fileRoutesByTo: FileRoutesByTo;
   to:
@@ -78,6 +89,7 @@ export interface FileRouteTypes {
     | "/device"
     | "/login"
     | "/computers/$environmentId"
+    | "/computers/$environmentId/bots/$botId"
     | "/computers/$environmentId/terminals/$coreId/$terminalId";
   id:
     | "__root__"
@@ -85,6 +97,7 @@ export interface FileRouteTypes {
     | "/device"
     | "/login"
     | "/computers/$environmentId"
+    | "/computers/$environmentId/bots/$botId"
     | "/computers/$environmentId/terminals/$coreId/$terminalId";
   fileRoutesById: FileRoutesById;
 }
@@ -125,6 +138,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ComputersEnvironmentIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/computers/$environmentId/bots/$botId": {
+      id: "/computers/$environmentId/bots/$botId";
+      path: "/bots/$botId";
+      fullPath: "/computers/$environmentId/bots/$botId";
+      preLoaderRoute: typeof ComputersEnvironmentIdBotsBotIdRouteImport;
+      parentRoute: typeof ComputersEnvironmentIdRoute;
+    };
     "/computers/$environmentId/terminals/$coreId/$terminalId": {
       id: "/computers/$environmentId/terminals/$coreId/$terminalId";
       path: "/terminals/$coreId/$terminalId";
@@ -136,11 +156,13 @@ declare module "@tanstack/react-router" {
 }
 
 interface ComputersEnvironmentIdRouteChildren {
+  ComputersEnvironmentIdBotsBotIdRoute: typeof ComputersEnvironmentIdBotsBotIdRoute;
   ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute: typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 
 const ComputersEnvironmentIdRouteChildren: ComputersEnvironmentIdRouteChildren =
   {
+    ComputersEnvironmentIdBotsBotIdRoute: ComputersEnvironmentIdBotsBotIdRoute,
     ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute:
       ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute,
   };

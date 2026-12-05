@@ -1,0 +1,101 @@
+import { randomUUID } from "node:crypto";
+
+import { defineBotTool, defineBotToolPack, type BotToolPack } from "@sigo/bot-tooling";
+import { z } from "zod";
+
+import { countMemoryNotes, type BotActivityEntry } from "../contract.ts";
+import type { BotFileStore } from "../infrastructure/bot-file-store.ts";
+import type { BotStore } from "../infrastructure/bot-store.ts";
+
+/** Tool pack name registered with the brain engine for core Bot memory & materials tools. */
+export const BOT_CORE_TOOL_PACK_NAME = "bot-core" as const;
+
+export interface BotCoreToolPackDeps {
+  readonly store: BotStore;
+  readonly files: BotFileStore;
+  readonly now?: () => number;
+  readonly onMemoryUpdated?: (
+    botId: string,
+    receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }>,
+  ) => void | Promise<void>;
+}
+
+/**
+ * Core Bot tool pack providing `bot_update_memory` (untainted user-turn writes to `MEMORY.md`
+ * with collapsed activity receipts) and `bot_read_materials` (reading `SOUL.md` / `MEMORY.md`).
+ */
+export function createBotCoreToolPack(deps: BotCoreToolPackDeps): BotToolPack {
+  const clock = deps.now ?? (() => Date.now());
+
+  const updateMemoryTool = defineBotTool({
+    name: "bot_update_memory",
+    description:
+      "Append a durable user preference, rule, or learned note to this Bot's MEMORY.md during an untainted turn.",
+    inputSchema: z.object({
+      entry: z.string().trim().min(1).max(2000),
+      summary: z.string().trim().min(1).max(200).optional(),
+    }),
+    effect: "own_write",
+    replay: "safe",
+    async execute(input, context) {
+      if (context.tainted) {
+        return {
+          text: "Refused MEMORY.md write because this turn is tainted by untrusted external content.",
+          isError: true,
+        };
+      }
+      const existing = deps.store.getBot(context.botId);
+      if (!existing) {
+        return { text: `Bot "${context.botId}" does not exist.`, isError: true };
+      }
+      const timestamp = clock();
+      const { content, addedLine } = deps.files.appendMemoryEntry(context.botId, input.entry);
+      const noteCount = countMemoryNotes(content);
+      deps.store.recordDocumentSaved(context.botId, "memory", "bot", timestamp, noteCount);
+      const summary = input.summary ?? `Saved to MEMORY.md: ${input.entry}`;
+      const receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }> = {
+        kind: "memory_receipt",
+        id: `mem_${randomUUID().slice(0, 12)}`,
+        summary,
+        addedLine,
+        createdAt: timestamp,
+      };
+      await deps.onMemoryUpdated?.(context.botId, receipt);
+      return {
+        text: `Updated MEMORY.md (${noteCount} notes total): ${addedLine}`,
+        details: {
+          document: "MEMORY.md",
+          addedLine,
+          noteCount,
+        },
+      };
+    },
+  });
+
+  const readMaterialsTool = defineBotTool({
+    name: "bot_read_materials",
+    description: "Read this Bot's SOUL.md or MEMORY.md document from disk.",
+    inputSchema: z.object({
+      document: z.enum(["soul", "memory"]),
+    }),
+    effect: "read",
+    replay: "safe",
+    async execute(input, context) {
+      const content = deps.files.readDocument(context.botId, input.document);
+      if (content === undefined) {
+        return {
+          text: `${input.document === "soul" ? "SOUL.md" : "MEMORY.md"} is empty.`,
+        };
+      }
+      return { text: content };
+    },
+  });
+
+  return defineBotToolPack({
+    name: BOT_CORE_TOOL_PACK_NAME,
+    description: "Core Bot materials and MEMORY.md management tools.",
+    instructions:
+      "Use bot_update_memory when the user asks you to remember a rule, convention, or preference.",
+    tools: [updateMemoryTool, readMaterialsTool],
+  });
+}

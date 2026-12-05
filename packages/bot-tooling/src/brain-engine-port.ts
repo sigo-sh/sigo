@@ -101,7 +101,7 @@ export interface BrainSubmissionRequest {
 
 /** Terminal outcome of a submitted Bot brain turn. */
 export type BrainSubmissionOutcome =
-  | { readonly status: "done"; readonly answerText: string }
+  | { readonly status: "done"; readonly answerText: string; readonly answerId?: string }
   | { readonly status: "unanswered"; readonly reason: string; readonly detail?: string };
 
 /** Handle returned when an event is durably admitted into the brain engine. */
@@ -146,6 +146,17 @@ export interface BrainBotInspection {
   readonly compactionEpoch: number;
 }
 
+/** Live streaming update emitted while a Bot brain turn is running. */
+export type BrainStreamEvent =
+  | { readonly kind: "partial"; readonly botId: string; readonly text: string }
+  | {
+      readonly kind: "tool";
+      readonly botId: string;
+      readonly callId: string;
+      readonly name: string;
+      readonly status: "pending" | "running" | "sleeping" | "waiting" | "done";
+    };
+
 /**
  * Pi-free brain engine port (ADR-0031).
  * Bounded contexts depend exclusively on this interface; `@sigo/pi-brain-adapter` is its sole implementation.
@@ -156,7 +167,12 @@ export interface BrainEnginePort {
     config: BrainBotConfig,
   ): Promise<{ readonly rebuiltFromSeed: boolean }>;
   configureBotSession(botId: string, config: BrainBotConfig): Promise<void>;
+  deleteBotSession(botId: string): Promise<void>;
   submitEvent(request: BrainSubmissionRequest): Promise<BrainSubmissionHandle>;
+  subscribeBotStream?(
+    botId: string,
+    listener: (event: BrainStreamEvent) => void,
+  ): Promise<() => Promise<void>>;
   deliverSignal(request: BrainSignalRequest): Promise<BrainSignalResult>;
   compact(botId: string, instructions?: string): Promise<CompactionMirrorRecord | undefined>;
   getWakeState(): BrainWakeState;

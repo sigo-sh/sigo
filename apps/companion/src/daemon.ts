@@ -1,11 +1,26 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { environmentKeyFingerprint, type IssuedTicket } from "@sigo/access/contract";
 import { Access, localWorkbenchUrl, LocalOwnerAuth } from "@sigo/access/server";
+import {
+  blockTaintedWritesRule,
+  createBotToolPackRegistry,
+  createCapabilityGate,
+  requireGuardrailForExternalSendRule,
+} from "@sigo/bot-tooling";
+import {
+  BOT_MIGRATIONS,
+  createBotCoreToolPack,
+  createBotFileStore,
+  createBotService,
+  createBotStore,
+  createDefaultBotResponder,
+  type BotService,
+} from "@sigo/bots/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
@@ -26,7 +41,13 @@ import {
   type CoreSource,
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
+import {
+  createFauxBrainProvider,
+  createPiBrainAdapter,
+  type FauxBrainProviderHandle,
+} from "@sigo/pi-brain-adapter";
 import { readRelayOrigin } from "@sigo/relay/contract";
+import { openNodeSqliteStore, runNamespaceMigrations } from "@sigo/sqlite-store";
 import {
   AgentProjection,
   HandoffTracker,
@@ -95,6 +116,8 @@ export interface CompanionOptions {
   pushAccessToken?: string;
   /** Snooze duration (default 1 hour); shortened during acceptance to observe scheduled re-pushes. */
   inboxSnoozeMs?: number;
+  /** Optional deterministic Bot brain provider injected by integration tests (defaults to local faux responder). */
+  botBrainProvider?: FauxBrainProviderHandle;
 }
 
 export interface Companion {
@@ -311,6 +334,48 @@ async function runCompanion(
   const marks = new InboxMarks(stateDirectory, environmentId, {
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
   });
+  // Bot runtime composition root (ADR-0030, ADR-0031): shared authoritative `bots.sqlite` + disposable `pi-engine.sqlite`.
+  const botsSqlite = openNodeSqliteStore(join(stateDirectory, "bots.sqlite"), { privateDir: true });
+  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS]);
+  const botFiles = createBotFileStore(join(stateDirectory, "bots"));
+  const botStore = createBotStore(botsSqlite, botFiles);
+  let botsRef: BotService | undefined;
+  const botToolPacks = createBotToolPackRegistry();
+  botToolPacks.register(
+    createBotCoreToolPack({
+      store: botStore,
+      files: botFiles,
+      onMemoryUpdated: (botId, receipt) => botsRef?.handleMemoryUpdated(botId, receipt),
+    }),
+  );
+  const botCapabilityGate = createCapabilityGate([
+    blockTaintedWritesRule(),
+    requireGuardrailForExternalSendRule(),
+  ]);
+  const botProvider =
+    options.botBrainProvider ??
+    createFauxBrainProvider({
+      tokensPerSecond: 160,
+      defaultResponder: createDefaultBotResponder(),
+    });
+  const botBrainEngine = await createPiBrainAdapter({
+    engineDbPath: join(stateDirectory, "pi-engine.sqlite"),
+    provider: botProvider,
+    toolPacks: botToolPacks,
+    capabilityGate: botCapabilityGate,
+    toolIdempotency: botStore.toolIdempotency,
+    compactionMirror: botStore.compactionMirror,
+    recoverySeed: botStore.recoverySeed,
+  });
+  const bots = createBotService({
+    environmentId,
+    environmentName: environmentName(),
+    store: botStore,
+    files: botFiles,
+    engine: botBrainEngine,
+    model: botProvider.modelRef,
+  });
+  botsRef = bots;
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
   // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
@@ -470,6 +535,7 @@ async function runCompanion(
         localRuntime,
         onDirectoryRead: logDirectoryRead,
         issueTicket,
+        bots,
       }),
       response,
     );
@@ -508,6 +574,9 @@ async function runCompanion(
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
+    await bots.close();
+    await botBrainEngine.close();
+    botsSqlite.close();
     notifications.close();
     marks.close();
     handoff.close();

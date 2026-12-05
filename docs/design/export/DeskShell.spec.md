@@ -47,8 +47,8 @@ Manifest records (`docs/design/manifest.json`):
 | claudeView=chat, platform=web | web | not-started | 0 |
 | claudeView=changes, platform=desktop | desktop | not-started | 0 |
 | claudeView=changes, platform=web | web | not-started | 0 |
-| bots=empty / populated / localOffline / quotaExhausted, platform=desktop | desktop | not-started | 0 |
-| bots=empty / populated / localOffline / quotaExhausted, platform=web | web | not-started | 0 |
+| bots=empty / populated / localOffline / quotaExhausted, platform=desktop | desktop | partial | 1 |
+| bots=empty / populated / localOffline / quotaExhausted, platform=web | web | partial | 1 |
 
 State screenshots (run `pnpm design:render DeskShell` into `docs/design/export/DeskShell/`, 2×, not committed):
 
