@@ -106,6 +106,7 @@ export async function sendBotMessage(
       botId: request.botId,
       text: request.text,
       operationId: request.operationId,
+      ...(request.untrustedSource !== undefined && { untrustedSource: request.untrustedSource }),
     },
     signal,
   );

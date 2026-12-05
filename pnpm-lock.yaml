@@ -109,6 +109,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/skills':
+        specifier: workspace:*
+        version: link:../../contexts/skills
       '@sigo/sqlite-store':
         specifier: workspace:*
         version: link:../../packages/sqlite-store
@@ -461,6 +464,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/skills':
+        specifier: workspace:*
+        version: link:../../contexts/skills
       '@sigo/terminal-renderer':
         specifier: workspace:*
         version: link:../../packages/terminal-renderer

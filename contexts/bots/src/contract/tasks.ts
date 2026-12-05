@@ -318,6 +318,8 @@ export interface GuardrailDecisionPayload {
   readonly detail?: string | undefined;
   readonly terminalRef?: BotTerminalRef | undefined;
   readonly runId?: string | undefined;
+  readonly signalKey?: string | undefined;
+  readonly toolName?: string | undefined;
 }
 
 export const guardrailDecisionPayloadSchema: z.ZodType<GuardrailDecisionPayload> = z.object({
@@ -330,6 +332,8 @@ export const guardrailDecisionPayloadSchema: z.ZodType<GuardrailDecisionPayload>
   detail: z.string().max(400).optional(),
   terminalRef: botTerminalRefSchema.optional(),
   runId: z.string().min(1).max(128).optional(),
+  signalKey: z.string().min(1).max(256).optional(),
+  toolName: z.string().min(1).max(128).optional(),
 });
 
 export type GuardrailDecisionAnswer =

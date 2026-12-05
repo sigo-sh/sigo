@@ -5,6 +5,7 @@ import type { BotService } from "@sigo/bots/server";
 import type { CompanionStatus } from "@sigo/environment/contract";
 import type { CoreChoice, CoreLog } from "@sigo/environment/server";
 import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications/server";
+import type { SkillService } from "@sigo/skills/server";
 import type { TerminalTarget } from "@sigo/terminals/server";
 
 import type { AccountLinker } from "./account-link.ts";
@@ -45,6 +46,8 @@ export interface ApiOptions extends WorkbenchOptions {
   issueTicket: OwnerAccessOptions["issueTicket"];
   /** Authoritative Bot domain service backed by `bots.sqlite`, `SOUL.md`/`MEMORY.md`, and `BrainEnginePort`. */
   bots: BotService;
+  /** Authoritative Skills domain service (`SKILL.md`, Official skills, workspace discovery, taint lineage). */
+  skills: SkillService;
 }
 
 /** Local owner: session exchanged with local credentials by the local browser or desktop main process; full permissions, shown as "This computer" when taking control. */

@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import type {
-  BrainBotConfig,
-  BrainEnginePort,
-  BrainModelRef,
-  BrainPromptSection,
-  BrainSubmissionHandle,
+import {
+  wrapUntrustedContent,
+  type BrainBotConfig,
+  type BrainEnginePort,
+  type BrainModelRef,
+  type BrainPromptSection,
+  type BrainSubmissionHandle,
 } from "@sigo/bot-tooling";
 import {
   createDecisionCardStore,
@@ -26,6 +27,7 @@ import {
   type AnswerDecisionCardResponse,
   type BotActivityEntry,
   type BotConversationItem,
+  type BotDecisionAnswer,
   type BotDecisionCardView,
   type BotDelegatedAnswer,
   type BotDocument,
@@ -81,6 +83,12 @@ export class BotServiceError extends Error {
   }
 }
 
+export interface PreprocessedUserMessage {
+  readonly content: string;
+  readonly tainted?: boolean | undefined;
+  readonly taintSource?: string | undefined;
+}
+
 export interface BotServiceOptions {
   readonly environmentId: string;
   readonly environmentName: string;
@@ -91,6 +99,23 @@ export interface BotServiceOptions {
   readonly toolPackNames?: readonly string[];
   readonly decisionRegistry?: DecisionKindRegistry;
   readonly runPort?: BotRunPort;
+  /** Optional extra system prompt sections contributed by sibling contexts via Companion (e.g., SkillCatalog). */
+  readonly getPromptSections?: (bot: BotSummary) => readonly BrainPromptSection[];
+  /** Optional lifecycle hook invoked after a Bot is created (e.g., bind preset OfficialSkill). */
+  readonly onBotCreated?: (bot: BotSummary) => Promise<void> | void;
+  /** Optional lifecycle hook invoked after a Bot is deleted (e.g., clean up skill bindings). */
+  readonly onBotDeleted?: (botId: string) => Promise<void> | void;
+  /** Optional hook invoked after a DecisionCard settles (e.g., deliver Pi ToolPark wake signal). */
+  readonly onDecisionSettled?: (
+    card: BotDecisionCardView,
+    answer: BotDecisionAnswer,
+  ) => Promise<void> | void;
+  /** Optional hook transforming a user message before brain submission (e.g., `/` slash skill expansion). */
+  readonly preprocessUserMessage?: (input: {
+    readonly bot: BotSummary;
+    readonly text: string;
+    readonly turnId: string;
+  }) => PreprocessedUserMessage | undefined;
   readonly now?: () => number;
 }
 
@@ -132,6 +157,14 @@ export interface BotService {
     botId: string,
     receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }>,
   ): Promise<void>;
+  /** Record a collapsed activity receipt (e.g., `skill_receipt`) on the active turn and refresh prompts. */
+  recordActivityEntry(botId: string, entry: BotActivityEntry): Promise<void>;
+  /** Persist `tainted = 1` on the Bot's active turn in `bots.sqlite`. */
+  markTurnTainted(botId: string): void;
+  /** Return the currently running turn ID for taint/version provenance. */
+  getActiveTurnId(botId: string): string | undefined;
+  /** Refresh a Bot's brain prompt sections (e.g., after Skills or catalog changes). */
+  refreshBotPrompt(botId: string): Promise<void>;
   listTasks(botId?: string): BotTask[];
   listDecisionCards(botId: string): BotDecisionCardView[];
   listDelegatedAnswers(botId: string): BotDelegatedAnswer[];
@@ -212,9 +245,53 @@ export function createDefaultBotResponder(): (
 
     const lastMsg = request.messages[request.messages.length - 1];
     if (lastMsg?.role === "toolResult" && lastMsg.toolName === "bot_update_memory") {
+      if (
+        lastMsg.text.toLowerCase().includes("declined") ||
+        lastMsg.text.toLowerCase().includes("refused")
+      ) {
+        return {
+          kind: "text",
+          text: lastMsg.text,
+        };
+      }
       return {
         kind: "text",
         text: `Got it — I saved that to MEMORY.md and will apply it going forward.`,
+      };
+    }
+    if (lastMsg?.role === "toolResult" && lastMsg.toolName === "save_skill") {
+      return {
+        kind: "text",
+        text: lastMsg.text,
+      };
+    }
+    if (lastMsg?.role === "toolResult" && lastMsg.toolName === "read_skill") {
+      const priorUser = request.messages.toReversed().find((m) => m.role === "user");
+      if (
+        priorUser &&
+        /save\s+skill\s+([a-z0-9-]+)\s*:\s*(.+)/i.test(priorUser.text) &&
+        request.toolNames.includes("save_skill")
+      ) {
+        const match = /save\s+skill\s+([a-z0-9-]+)\s*:\s*(.+)/i.exec(priorUser.text);
+        if (match?.[1] && match[2]) {
+          const slug = match[1].toLowerCase();
+          const body = match[2].trim();
+          return {
+            kind: "tool_call",
+            id: `skill_save_${randomBytes(4).toString("hex")}`,
+            name: "save_skill",
+            args: {
+              slug,
+              name: slug,
+              description: body.slice(0, 140),
+              body: `# ${slug}\n\n${body}`,
+            },
+          };
+        }
+      }
+      return {
+        kind: "text",
+        text: `${botName} loaded the requested skill and is ready to apply it.`,
       };
     }
     if (lastMsg?.role === "toolResult" && lastMsg.toolName === "bot_create_task") {
@@ -236,7 +313,9 @@ export function createDefaultBotResponder(): (
     const lastUser = trailingUserTexts[trailingUserTexts.length - 1] ?? "";
 
     const rememberMatch =
-      /^(?:please\s+)?(?:remember|save to memory|note in memory)[:\s-]+(.+)$/i.exec(lastUser);
+      /(?:^|\n)(?:please\s+)?(?:remember|save to memory|note in memory)[:\s-]+([^\n<]+)/i.exec(
+        lastUser,
+      );
     if (rememberMatch?.[1] && request.toolNames.includes("bot_update_memory")) {
       const entry = rememberMatch[1].trim();
       return {
@@ -247,6 +326,47 @@ export function createDefaultBotResponder(): (
           entry,
           summary: `Saved to MEMORY.md: ${entry}`,
         },
+      };
+    }
+
+    const readSkillMatch = /^read\s+skill\s+([a-z0-9-]+)\b/i.exec(lastUser);
+    if (readSkillMatch?.[1] && request.toolNames.includes("read_skill")) {
+      return {
+        kind: "tool_call",
+        id: `skill_read_${randomBytes(4).toString("hex")}`,
+        name: "read_skill",
+        args: { slug: readSkillMatch[1].toLowerCase() },
+      };
+    }
+
+    const saveSkillMatch =
+      /(?:^|\n|User request:\s*)save\s+skill\s+([a-z0-9-]+)\s*:\s*([^\n<]+)/i.exec(lastUser);
+    if (saveSkillMatch?.[1] && saveSkillMatch[2] && request.toolNames.includes("save_skill")) {
+      const slug = saveSkillMatch[1].toLowerCase();
+      const body = saveSkillMatch[2].trim();
+      return {
+        kind: "tool_call",
+        id: `skill_save_${randomBytes(4).toString("hex")}`,
+        name: "save_skill",
+        args: {
+          slug,
+          name: slug,
+          description: body.slice(0, 140),
+          body: `# ${slug}\n\n${body}`,
+        },
+      };
+    }
+
+    const slashSkillMatch = /^\[Invoked skill \/([a-z0-9-]+) \((.+)\)\]/i.exec(lastUser);
+    if (slashSkillMatch?.[1] && slashSkillMatch[2]) {
+      const slug = slashSkillMatch[1];
+      const skillName = slashSkillMatch[2];
+      const requestLine = /User request:\s*([^\n]+)/i.exec(lastUser)?.[1]?.trim();
+      return {
+        kind: "text",
+        text: requestLine
+          ? `${botName} applied /${slug} (${skillName}) to: "${requestLine}".`
+          : `${botName} loaded /${slug} (${skillName}) and is ready to proceed.`,
       };
     }
 
@@ -323,9 +443,13 @@ export function createBotService(options: BotServiceOptions): BotService {
     nextRev,
     emit,
     listBots: () => options.store.listBots(),
+    ...(options.onDecisionSettled !== undefined && {
+      onDecisionSettled: options.onDecisionSettled,
+    }),
     onFallbackBrainMessage: async ({ botId, text, operationId }) => {
       const bot = options.store.getBot(botId);
       if (!bot || bot.status !== "active") return;
+      await options.onBotCreated?.(bot);
       await options.engine.ensureBotSession(botId, buildBrainConfig(bot));
       const timestamp = clock();
       const turnId = `turn_${randomUUID().slice(0, 12)}`;
@@ -369,6 +493,13 @@ export function createBotService(options: BotServiceOptions): BotService {
     const sections: BrainPromptSection[] = [];
     if (soul.trim().length > 0) sections.push({ key: "soul", content: soul });
     if (memory.trim().length > 0) sections.push({ key: "memory", content: memory });
+    if (options.getPromptSections) {
+      for (const extra of options.getPromptSections(bot)) {
+        if (extra.content.trim().length > 0) {
+          sections.push(extra);
+        }
+      }
+    }
     return {
       model: options.model,
       instructions: `You are ${bot.name}, a Sigo Bot operating in a single continuous conversation.`,
@@ -485,6 +616,7 @@ export function createBotService(options: BotServiceOptions): BotService {
       return { bot: greeting.bot, items: [notice.item, greeting.item] };
     });
 
+    await options.onBotCreated?.(bot);
     await options.engine.ensureBotSession(botId, buildBrainConfig(bot));
 
     emit({
@@ -716,6 +848,28 @@ export function createBotService(options: BotServiceOptions): BotService {
     const steered = runningTracker !== undefined;
     const turnId = `turn_${randomUUID().slice(0, 12)}`;
 
+    let submissionContent = input.text;
+    let isTainted = false;
+    let taintSource: string | undefined;
+
+    if (input.untrustedSource) {
+      const wrapped = wrapUntrustedContent(input.text, { source: input.untrustedSource });
+      submissionContent = wrapped.wrapped;
+      isTainted = true;
+      taintSource = wrapped.source;
+    } else if (options.preprocessUserMessage) {
+      const processed = options.preprocessUserMessage({
+        bot,
+        text: input.text,
+        turnId,
+      });
+      if (processed) {
+        submissionContent = processed.content;
+        isTainted = processed.tainted === true;
+        taintSource = processed.taintSource;
+      }
+    }
+
     const { userItem, updatedBot } = options.store.sqlite.transaction((tx) => {
       options.store.insertTurn(
         {
@@ -723,12 +877,16 @@ export function createBotService(options: BotServiceOptions): BotService {
           botId: input.botId,
           operationId: input.operationId,
           kind: "user",
+          tainted: isTainted,
           startedAt: timestamp,
         },
         tx,
       );
       if (steered && runningTracker) {
         options.store.incrementTurnSteering(runningTracker.turnId, tx);
+        if (isTainted) {
+          options.store.markTurnTainted(runningTracker.turnId, tx);
+        }
       }
       const appended = options.store.appendItem(
         input.botId,
@@ -776,9 +934,14 @@ export function createBotService(options: BotServiceOptions): BotService {
     const handle = await options.engine.submitEvent({
       botId: input.botId,
       operationId: input.operationId,
-      content: input.text,
+      content: submissionContent,
       whenBusy: "steer",
-      metadata: { turnId, steered },
+      metadata: {
+        turnId,
+        steered,
+        tainted: isTainted,
+        ...(taintSource !== undefined && { taintSource }),
+      },
     });
 
     trackSettlement(input.botId, turnId, tracker, handle);
@@ -891,6 +1054,38 @@ export function createBotService(options: BotServiceOptions): BotService {
     });
   }
 
+  async function recordActivityEntry(botId: string, entry: BotActivityEntry): Promise<void> {
+    const tracker = activeTurns.get(botId);
+    if (tracker) {
+      tracker.activities.push(entry);
+    }
+    await refreshBotPrompt(botId);
+  }
+
+  function markTurnTainted(botId: string): void {
+    const tracker = activeTurns.get(botId);
+    if (tracker) {
+      options.store.markTurnTainted(tracker.turnId);
+      return;
+    }
+    const running = options.store.getRunningTurn(botId);
+    if (running) {
+      options.store.markTurnTainted(running.id);
+    }
+  }
+
+  function getActiveTurnId(botId: string): string | undefined {
+    return activeTurns.get(botId)?.turnId ?? options.store.getRunningTurn(botId)?.id;
+  }
+
+  async function refreshBotPrompt(botId: string): Promise<void> {
+    const bot = options.store.getBot(botId);
+    if (!bot) return;
+    await options.engine.configureBotSession(botId, buildBrainConfig(bot)).catch(() => {
+      // Session may not be initialized yet; ensureBotSession refreshes on next turn.
+    });
+  }
+
   async function deleteBot(botId: string): Promise<boolean> {
     const existing = options.store.getBot(botId);
     if (!existing) return false;
@@ -911,6 +1106,7 @@ export function createBotService(options: BotServiceOptions): BotService {
     await options.engine.deleteBotSession(botId);
     options.store.deleteBot(botId);
     options.files.deleteBotFiles(botId);
+    await options.onBotDeleted?.(botId);
 
     emit({
       kind: "bot_deleted",
@@ -980,6 +1176,10 @@ export function createBotService(options: BotServiceOptions): BotService {
     saveDocument,
     deleteBot,
     handleMemoryUpdated,
+    recordActivityEntry,
+    markTurnTainted,
+    getActiveTurnId,
+    refreshBotPrompt,
     listTasks: (botId) => orchestrator.listTasks(botId),
     listDecisionCards: (botId) => orchestrator.listDecisionCards(botId),
     listDelegatedAnswers: (botId) => orchestrator.listDelegatedAnswers(botId),

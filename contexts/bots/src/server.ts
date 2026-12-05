@@ -12,6 +12,7 @@ export {
   type BotServiceOptions,
   type DefaultBotResponderRequest,
   type DefaultBotResponderStep,
+  type PreprocessedUserMessage,
 } from "./application/bot-service.ts";
 export {
   createBotTaskOrchestrator,

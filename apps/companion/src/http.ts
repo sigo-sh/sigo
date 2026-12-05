@@ -16,6 +16,7 @@ import { DEVICE_ROUTES, deviceAccess } from "./device-api.ts";
 import { readJson, reject, send, workbenchRequest, writeResponse } from "./http-io.ts";
 import { INBOX_ROUTES } from "./inbox-api.ts";
 import { OWNER_ROUTES } from "./owner-api.ts";
+import { SKILL_ROUTES } from "./skills-api.ts";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "./workbench.ts";
 
 export type { ApiCaller, ApiOptions, LocalRuntime } from "./api-context.ts";
@@ -30,6 +31,7 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...DEVICE_ROUTES,
   ...INBOX_ROUTES,
   ...BOT_ROUTES,
+  ...SKILL_ROUTES,
 };
 
 /**

@@ -28,6 +28,7 @@
     "@sigo/notifications": "workspace:*",
     "@sigo/pi-brain-adapter": "workspace:*",
     "@sigo/relay": "workspace:*",
+    "@sigo/skills": "workspace:*",
     "@sigo/sqlite-store": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@sigo/web": "workspace:*",

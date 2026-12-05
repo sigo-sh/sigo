@@ -7,6 +7,10 @@ type MessageComposerProps = {
   /** Visually hidden label read by screen readers (e.g., "Message Iris"). */
   label: string;
   placeholder?: string;
+  /** Optional controlled draft value (uncontrolled when omitted). */
+  value?: string;
+  /** Called on every draft change when used in controlled mode. */
+  onValueChange?: (next: string) => void;
   /** Sends the trimmed draft; blank drafts are ignored. */
   onSend: (text: string) => void;
   /** Shows the leading "+" button (add attachment) only when provided. */
@@ -27,18 +31,26 @@ const ROUND_BUTTON =
 function MessageComposer({
   label,
   placeholder,
+  value,
+  onValueChange,
   onSend,
   onAttach,
   onVoice,
   disabled = false,
   className,
 }: MessageComposerProps) {
-  const [draft, setDraft] = useState("");
+  const [internalDraft, setInternalDraft] = useState("");
+  const isControlled = value !== undefined;
+  const draft = isControlled ? value : internalDraft;
+  function updateDraft(next: string) {
+    if (!isControlled) setInternalDraft(next);
+    onValueChange?.(next);
+  }
   function send() {
     const text = draft.trim();
     if (!text || disabled) return;
     onSend(text);
-    setDraft("");
+    updateDraft("");
   }
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -72,7 +84,7 @@ function MessageComposer({
           rows={1}
           value={draft}
           disabled={disabled}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => updateDraft(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           className="field-sizing-content max-h-40 min-h-6 flex-1 resize-none border-0 bg-transparent px-1 text-body-lg text-fg outline-none placeholder:text-fg-subtle disabled:cursor-not-allowed"

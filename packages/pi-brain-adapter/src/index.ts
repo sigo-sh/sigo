@@ -16,3 +16,4 @@ export {
   type FauxRecordedMessage,
   type FauxRecordedRequest,
 } from "./faux-provider.ts";
+export { type GateDecisionParkedInfo } from "./tool-bridge.ts";

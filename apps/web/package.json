@@ -22,6 +22,7 @@
     "@sigo/keymap": "workspace:*",
     "@sigo/layout": "workspace:*",
     "@sigo/relay": "workspace:*",
+    "@sigo/skills": "workspace:*",
     "@sigo/terminal-renderer": "workspace:*",
     "@sigo/terminal-view": "workspace:*",
     "@sigo/terminal-vt": "workspace:*",

@@ -13,6 +13,7 @@ import {
   requireGuardrailForExternalSendRule,
 } from "@sigo/bot-tooling";
 import {
+  BOT_CORE_TOOL_PACK_NAME,
   BOT_MIGRATIONS,
   createBotCoreToolPack,
   createBotFileStore,
@@ -47,6 +48,14 @@ import {
   type FauxBrainProviderHandle,
 } from "@sigo/pi-brain-adapter";
 import { readRelayOrigin } from "@sigo/relay/contract";
+import {
+  createSkillFileStore,
+  createSkillService,
+  createSkillsToolPack,
+  createSkillStore,
+  SKILL_MIGRATIONS,
+  SKILLS_TOOL_PACK_NAME,
+} from "@sigo/skills/server";
 import { openNodeSqliteStore, runNamespaceMigrations } from "@sigo/sqlite-store";
 import {
   AgentProjection,
@@ -74,6 +83,7 @@ import {
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
+import { createSkillsBotBridge } from "./skills-api.ts";
 import {
   TerminalDataChannels,
   type OpenChannel,
@@ -337,15 +347,29 @@ async function runCompanion(
   });
   // Bot runtime composition root (ADR-0030, ADR-0031): shared authoritative `bots.sqlite` + disposable `pi-engine.sqlite`.
   const botsSqlite = openNodeSqliteStore(join(stateDirectory, "bots.sqlite"), { privateDir: true });
-  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS]);
+  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS, SKILL_MIGRATIONS]);
   const botFiles = createBotFileStore(join(stateDirectory, "bots"));
   const botStore = createBotStore(botsSqlite, botFiles);
+  const skillStore = createSkillStore(botsSqlite);
+  const skillFiles = createSkillFileStore(
+    join(stateDirectory, "skills"),
+    join(stateDirectory, "skills-mounts"),
+  );
+  const skills = createSkillService({ store: skillStore, files: skillFiles });
+  skills.syncAllActiveSkillsToDisk();
   let botsRef: BotService | undefined;
+  let botBrainEngineRef: Awaited<ReturnType<typeof createPiBrainAdapter>> | undefined;
+  const skillsBridge = createSkillsBotBridge({
+    skills,
+    getBots: () => botsRef,
+    getEngine: () => botBrainEngineRef,
+  });
   const botRunSupervisor = createBotRunSupervisor({
     environmentId,
     coreSessions,
     projection: sharedProjection,
     getBots: () => botsRef,
+    mountSkillsForRun: (mountInput) => skills.mountSkillsForRun(mountInput),
   });
   const botToolPacks = createBotToolPackRegistry();
   botToolPacks.register(
@@ -362,6 +386,15 @@ async function runCompanion(
         });
         return created?.task;
       },
+    }),
+  );
+  botToolPacks.register(
+    createSkillsToolPack({
+      skills,
+      getActiveTurnId: (botId) => botsRef?.getActiveTurnId(botId),
+      onSkillSaved: (receipt) => skillsBridge.onSkillSaved(receipt),
+      onUntrustedSkillRead: (info) => skillsBridge.onUntrustedSkillRead(info),
+      getTurnTaintLineage: (botId) => skillsBridge.getTurnTaintLineage(botId),
     }),
   );
   const botCapabilityGate = createCapabilityGate([
@@ -382,7 +415,10 @@ async function runCompanion(
     toolIdempotency: botStore.toolIdempotency,
     compactionMirror: botStore.compactionMirror,
     recoverySeed: botStore.recoverySeed,
+    onGateDecisionParked: (info) => skillsBridge.onGateDecisionParked(info),
+    onTurnTainted: (botId) => botsRef?.markTurnTainted(botId),
   });
+  botBrainEngineRef = botBrainEngine;
   const bots = createBotService({
     environmentId,
     environmentName: environmentName(),
@@ -390,7 +426,13 @@ async function runCompanion(
     files: botFiles,
     engine: botBrainEngine,
     model: botProvider.modelRef,
+    toolPackNames: [BOT_CORE_TOOL_PACK_NAME, SKILLS_TOOL_PACK_NAME],
     runPort: botRunSupervisor,
+    getPromptSections: (bot) => skillsBridge.getPromptSections(bot),
+    onBotCreated: (bot) => skillsBridge.onBotCreated(bot),
+    onBotDeleted: (botId) => skillsBridge.onBotDeleted(botId),
+    onDecisionSettled: (card, answer) => skillsBridge.onDecisionSettled(card, answer),
+    preprocessUserMessage: (msg) => skillsBridge.preprocessUserMessage(msg),
   });
   botsRef = bots;
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
@@ -553,6 +595,7 @@ async function runCompanion(
         onDirectoryRead: logDirectoryRead,
         issueTicket,
         bots,
+        skills,
       }),
       response,
     );

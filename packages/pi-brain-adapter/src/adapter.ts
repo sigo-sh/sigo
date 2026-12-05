@@ -22,25 +22,26 @@ import {
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
-import type {
-  BotRecoverySeedPort,
-  BotToolPackRegistry,
-  BrainBotConfig,
-  BrainBotInspection,
-  BrainEnginePort,
-  BrainParkedToolInfo,
-  BrainPromptSection,
-  BrainSignalRequest,
-  BrainSignalResult,
-  BrainStreamEvent,
-  BrainSubmissionHandle,
-  BrainSubmissionOutcome,
-  BrainSubmissionRequest,
-  BrainWakeState,
-  CapabilityGate,
-  CompactionMirrorPort,
-  CompactionMirrorRecord,
-  ToolIdempotencyPort,
+import {
+  hasUntrustedContentWrapper,
+  type BotRecoverySeedPort,
+  type BotToolPackRegistry,
+  type BrainBotConfig,
+  type BrainBotInspection,
+  type BrainEnginePort,
+  type BrainParkedToolInfo,
+  type BrainPromptSection,
+  type BrainSignalRequest,
+  type BrainSignalResult,
+  type BrainStreamEvent,
+  type BrainSubmissionHandle,
+  type BrainSubmissionOutcome,
+  type BrainSubmissionRequest,
+  type BrainWakeState,
+  type CapabilityGate,
+  type CompactionMirrorPort,
+  type CompactionMirrorRecord,
+  type ToolIdempotencyPort,
 } from "@sigo/bot-tooling";
 
 import {
@@ -52,7 +53,11 @@ import {
 } from "./compaction.ts";
 import { resolveFauxModels } from "./faux-models.ts";
 import type { FauxBrainProviderHandle } from "./faux-provider.ts";
-import { buildToolPackExtensions, SigoToolWakeSignal } from "./tool-bridge.ts";
+import {
+  buildToolPackExtensions,
+  SigoToolWakeSignal,
+  type GateDecisionParkedInfo,
+} from "./tool-bridge.ts";
 
 /** Session-scoped document tracking `botId -> conversationId` and compaction epochs in `pi-engine.sqlite`. */
 const SigoBotRegistryDoc = defineDoc<{
@@ -123,6 +128,10 @@ export interface PiBrainAdapterOptions {
   readonly compactionKeepRecentTokens?: number;
   /** Optional wake callback notified whenever `getWakeState()` changes (for DO alarms / schedulers). */
   readonly onWakeChange?: (wake: BrainWakeState) => void;
+  /** Optional callback invoked whenever a `CapabilityGate` parks a tool call for DecisionCard approval. */
+  readonly onGateDecisionParked?: (info: GateDecisionParkedInfo) => Promise<void> | void;
+  /** Optional callback invoked whenever a Bot turn becomes tainted by untrusted content. */
+  readonly onTurnTainted?: (botId: string) => Promise<void> | void;
   /** Optional clock override (defaults to `Date.now`). */
   readonly now?: () => number;
 }
@@ -379,12 +388,19 @@ export async function createPiBrainAdapter(
           taintedConversations.add(conversationId);
           const botId = conversationToBotId.get(conversationId);
           const typedConvId = botId ? botToConversationId.get(botId) : undefined;
-          if (!harnessRef || typedConvId === undefined) return;
-          await harnessRef.commit(async (tx) => {
-            const meta = await tx.doc(SigoBotMetaDoc, typedConvId);
-            meta.tainted = true;
-          }, BACKGROUND_CONTEXT);
+          if (harnessRef && typedConvId !== undefined) {
+            await harnessRef.commit(async (tx) => {
+              const meta = await tx.doc(SigoBotMetaDoc, typedConvId);
+              meta.tainted = true;
+            }, BACKGROUND_CONTEXT);
+          }
+          if (botId) {
+            await options.onTurnTainted?.(botId);
+          }
         },
+        ...(options.onGateDecisionParked !== undefined && {
+          onGateDecisionParked: options.onGateDecisionParked,
+        }),
         async recordParked(info): Promise<void> {
           if (!harnessRef) return;
           await harnessRef.commit(async (tx) => {
@@ -690,6 +706,23 @@ export async function createPiBrainAdapter(
 
     async submitEvent(request: BrainSubmissionRequest): Promise<BrainSubmissionHandle> {
       const conversation = await requireConversation(request.botId);
+      const convNum = Number(conversation.id);
+      const explicitTaint = request.metadata?.["tainted"];
+      const contentTainted = hasUntrustedContentWrapper(request.content);
+      if (explicitTaint === true || contentTainted) {
+        taintedConversations.add(convNum);
+        await harness.commit(async (tx) => {
+          const meta = await tx.doc(SigoBotMetaDoc, conversation.id);
+          meta.tainted = true;
+        }, BACKGROUND_CONTEXT);
+        await options.onTurnTainted?.(request.botId);
+      } else if (explicitTaint === false) {
+        taintedConversations.delete(convNum);
+        await harness.commit(async (tx) => {
+          const meta = await tx.doc(SigoBotMetaDoc, conversation.id);
+          meta.tainted = false;
+        }, BACKGROUND_CONTEXT);
+      }
       const submission = await conversation.submit(
         {
           type: "input",
