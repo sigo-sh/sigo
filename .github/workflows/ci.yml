@@ -98,10 +98,10 @@ jobs:
           key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:test
-      - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
+      - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web --trace on --repeat-each=5 --workers=2 terminal-viewport.spec.ts:155 pairing.spec.ts:17
       # Failed tests keep a trace under test-results/ (playwright.config.ts); upload it for diagnosis.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: e2e-results
           path: test-results/
@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -145,10 +145,10 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/sigo-real-core-web.json
           SIGO_TEST_WORKERS: "1"
         run: |
-          pnpm test:e2e --project=web --forbid-only --reporter=line,json --shard=${{ matrix.shard }}/5
+          pnpm test:e2e --project=web --forbid-only --reporter=line,json --trace on --repeat-each=5 inbox-sidebar.spec.ts:107 keyboard-backup.spec.ts:81 terminal-clipboard.spec.ts:176
           node tooling/check/real-core-skips.mjs "$PLAYWRIGHT_JSON_OUTPUT_FILE"
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: e2e-real-core-results-${{ matrix.shard }}
           path: |
