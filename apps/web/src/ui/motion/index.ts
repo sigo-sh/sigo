@@ -26,5 +26,6 @@ export {
 export type { MotionProps, TargetAndTransition, Transition, Variants } from "motion/react";
 
 export { MotionProvider } from "./provider.tsx";
+export { SlidingThumb, SlidingThumbGroup } from "./sliding-thumb.tsx";
 export { defaultTransition, presence, transitions } from "./presets.ts";
 export { motionDuration, motionEasing, motionSpring } from "./tokens.ts";

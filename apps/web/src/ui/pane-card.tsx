@@ -3,6 +3,7 @@ import type * as React from "react";
 
 import { AgentMark } from "./agent-mark.tsx";
 import { cn } from "./lib/utils.ts";
+import { SlidingThumb, SlidingThumbGroup } from "./motion/index.ts";
 import { StatusDot, type Status } from "./status-badge.tsx";
 
 /** Card status: the four Inbox groups plus exited process. */
@@ -128,38 +129,39 @@ function PaneCard({
         {(showViewSwitch || actions || menu) && (
           <div className="flex min-w-0 flex-none items-center gap-1.5">
             {showViewSwitch && (
-              <div
-                role="tablist"
-                aria-label="View"
-                data-slot="pane-view-switch"
-                className="flex flex-none rounded-capsule bg-fill-regular p-0.5"
-              >
-                {(
-                  [
-                    ["terminal", "Terminal"],
-                    ["chat", "Chat"],
-                  ] as const
-                ).map(([kind, text]) => {
-                  const selected = kind === "chat" ? showChat : !showChat;
-                  return (
-                    <button
-                      key={kind}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => onView(kind)}
-                      className={cn(
-                        "h-5.5 cursor-pointer rounded-capsule border-0 px-2.5 text-caption leading-5.5 transition-colors focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none",
-                        selected
-                          ? "bg-fill-segment-on font-semibold text-fg"
-                          : "bg-transparent text-fg-muted hover:text-fg",
-                      )}
-                    >
-                      {text}
-                    </button>
-                  );
-                })}
-              </div>
+              <SlidingThumbGroup>
+                <div
+                  role="tablist"
+                  aria-label="View"
+                  data-slot="pane-view-switch"
+                  className="relative isolate flex flex-none rounded-capsule bg-fill-regular p-0.5"
+                >
+                  {(
+                    [
+                      ["terminal", "Terminal"],
+                      ["chat", "Chat"],
+                    ] as const
+                  ).map(([kind, text]) => {
+                    const selected = kind === "chat" ? showChat : !showChat;
+                    return (
+                      <button
+                        key={kind}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => onView(kind)}
+                        className={cn(
+                          "relative h-5.5 cursor-pointer rounded-capsule border-0 bg-transparent px-2.5 text-caption leading-5.5 transition-colors focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none",
+                          selected ? "font-semibold text-fg" : "text-fg-muted hover:text-fg",
+                        )}
+                      >
+                        {selected && <SlidingThumb />}
+                        <span className="relative z-10">{text}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </SlidingThumbGroup>
             )}
             {actions}
             {menu}

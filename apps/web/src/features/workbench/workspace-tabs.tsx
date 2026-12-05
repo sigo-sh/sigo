@@ -23,6 +23,7 @@ import {
   StatusDot,
   statusLabel,
 } from "../../ui/index.ts";
+import { m, SlidingThumb, SlidingThumbGroup } from "../../ui/motion/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { TabBarReveal, useSidebarPhase } from "./desk-shell.tsx";
 import { returnFocus } from "./focus-return.ts";
@@ -208,49 +209,53 @@ export function WorkspaceTabBar({
           </ContextMenu>
         </TabBarReveal>
       )}
-      <div
-        role="tablist"
-        aria-label={`${space.name} tabs`}
-        className="flex h-8.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-capsule bg-fill-regular p-0.75"
-      >
-        {displayTabs.map((tab, index) =>
-          activeEditing?.kind === "tab" && activeEditing.id === tab.id ? (
-            <RenameField
-              key={tab.id}
-              label="Tab name"
-              value={tab.storedName}
-              onDone={(name, restore) => rename({ tabId: tab.id }, tab.storedName, name, restore)}
-              onCancel={(restore) => finishEditing(tab.id, restore)}
-            />
-          ) : (
-            <TabMenu
-              key={tab.id}
-              disabled={disabled}
-              moveDisabled={moveDisabled}
-              onRename={() => startRename(tab.id)}
-              onStartMove={() => onStartMove(tab.id)}
-              onClose={() => onClose(tab.id)}
-            >
-              <WorkspaceTabButton
-                tab={tab}
-                space={space.target}
-                committed={tab.id === selectedTabId}
-                pendingTabId={pendingTabId}
-                dropTarget={dropTarget === tab.id}
-                draggable={!disabled}
-                onClick={() => onSelect(tab.id)}
-                onDoubleClick={() => startRename(tab.id)}
-                onAuxClose={() => {
-                  if (!disabled) onClose(tab.id);
-                }}
-                onDragOverTab={() => setDropTarget(tab.id)}
-                onDragDone={() => setDropTarget(undefined)}
-                onDrop={(event) => drop(event, index)}
+      <SlidingThumbGroup>
+        <m.div
+          layoutScroll
+          role="tablist"
+          aria-label={`${space.name} tabs`}
+          className="relative isolate flex h-8.5 min-w-0 items-center gap-0.5 overflow-x-auto rounded-capsule bg-fill-regular p-0.75"
+        >
+          {displayTabs.map((tab, index) =>
+            activeEditing?.kind === "tab" && activeEditing.id === tab.id ? (
+              <RenameField
+                key={tab.id}
+                label="Tab name"
+                value={tab.storedName}
+                onDone={(name, restore) => rename({ tabId: tab.id }, tab.storedName, name, restore)}
+                onCancel={(restore) => finishEditing(tab.id, restore)}
               />
-            </TabMenu>
-          ),
-        )}
-      </div>
+            ) : (
+              <TabMenu
+                key={tab.id}
+                disabled={disabled}
+                moveDisabled={moveDisabled}
+                onRename={() => startRename(tab.id)}
+                onStartMove={() => onStartMove(tab.id)}
+                onClose={() => onClose(tab.id)}
+              >
+                <WorkspaceTabButton
+                  tab={tab}
+                  index={index}
+                  space={space.target}
+                  committed={tab.id === selectedTabId}
+                  pendingTabId={pendingTabId}
+                  dropTarget={dropTarget === tab.id}
+                  draggable={!disabled}
+                  onClick={() => onSelect(tab.id)}
+                  onDoubleClick={() => startRename(tab.id)}
+                  onAuxClose={() => {
+                    if (!disabled) onClose(tab.id);
+                  }}
+                  onDragOverTab={() => setDropTarget(tab.id)}
+                  onDragDone={() => setDropTarget(undefined)}
+                  onDrop={(event) => drop(event, index)}
+                />
+              </TabMenu>
+            ),
+          )}
+        </m.div>
+      </SlidingThumbGroup>
       {/* `+` opens the New Terminal dialog (ADR-0008), defaulting to a new Tab. */}
       <button
         type="button"
@@ -273,6 +278,7 @@ export function WorkspaceTabBar({
  */
 function WorkspaceTabButton({
   tab,
+  index,
   space,
   committed,
   pendingTabId,
@@ -287,6 +293,7 @@ function WorkspaceTabButton({
   ...trigger
 }: Omit<ComponentProps<"button">, "onClick" | "onDoubleClick" | "onDrop" | "draggable"> & {
   tab: WorkspaceTab;
+  index: number;
   space: { environmentId: string; coreId: string; spaceId: string } | undefined;
   committed: boolean;
   /** Tab pending a full handoff (present only when switching Tabs within the same Space). */
@@ -314,7 +321,7 @@ function WorkspaceTabButton({
       data-drop-target={dropTarget || undefined}
       title={`${tab.name} · ${statusLabel(tab.status)}`}
       draggable={draggable}
-      className="flex h-7 max-w-50 flex-none cursor-pointer items-center gap-1.5 rounded-capsule border-0 bg-transparent px-3 text-body font-normal text-fg-muted hover:text-fg data-drop-target:ring-1 data-drop-target:ring-line-focus data-selected:bg-fill-segment-on data-selected:font-semibold data-selected:text-fg"
+      className="relative flex h-7 max-w-50 flex-none cursor-pointer items-center rounded-capsule border-0 bg-transparent px-3 text-body font-normal text-fg-muted hover:text-fg data-drop-target:ring-1 data-drop-target:ring-line-focus data-selected:font-semibold data-selected:text-fg"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       // Middle mouse button press triggers browser auto-scroll, so prevent it on mousedown and close the Tab on release (auxclick).
@@ -338,8 +345,11 @@ function WorkspaceTabButton({
       onDragEnd={onDragDone}
       onDrop={onDrop}
     >
-      <StatusDot status={tab.status} variant="dot" />
-      <span className="truncate">{tab.name}</span>
+      {selected && <SlidingThumb layoutDependency={index} />}
+      <span className="relative z-10 flex min-w-0 items-center gap-1.5">
+        <StatusDot status={tab.status} variant="dot" />
+        <span className="truncate">{tab.name}</span>
+      </span>
     </button>
   );
 }

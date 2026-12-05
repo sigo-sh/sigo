@@ -8,8 +8,8 @@ Single-select segmented control used for Settings density (`Comfortable / Compac
 
 ## Structure
 
-- Root (`SegmentedToggleGroup`): single-select `ToggleGroup`, `rounded-capsule` track on `fill-regular`, padding 2, item gap 2.
-- Item (`SegmentedToggleGroupItem`): `rounded-capsule`, inactive items use `fg-muted` on transparent fill; selected item renders a flat thumb with `fill-segment-on` and `fg` text, no shadow (decision 0059).
+- Root (`SegmentedToggleGroup`): single-select `ToggleGroup`, `rounded-capsule` track on `fill-regular`, padding 2, item gap 2, wrapped in `SlidingThumbGroup` to scope Motion `layoutId` per instance.
+- Item (`SegmentedToggleGroupItem`): `rounded-capsule`, inactive items use `fg-muted` on transparent fill; selected item renders a flat shared-layout `SlidingThumb` (`fill-segment-on`, no shadow, decision 0059) with `transitions.spring` (ADR-0010) behind `fg` text.
 
 ## Variants
 

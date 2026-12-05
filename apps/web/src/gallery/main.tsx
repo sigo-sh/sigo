@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 
+import { MotionProvider } from "../ui/motion/index.ts";
 import { GALLERY_ENTRIES, GALLERY_THEMES, galleryPath, type GalleryId } from "./catalog.ts";
 import { GALLERY } from "./registry.tsx";
 
@@ -38,12 +39,14 @@ function GalleryIndex() {
 function GalleryPage({ id, title }: { id: GalleryId; title: string }) {
   const Render = GALLERY[id].render;
   return (
-    <main data-gallery-entry={id}>
-      <h1>{title}</h1>
-      <div className="flex flex-col gap-6">
-        <Render />
-      </div>
-    </main>
+    <MotionProvider skipAnimations>
+      <main data-gallery-entry={id}>
+        <h1>{title}</h1>
+        <div className="flex flex-col gap-6">
+          <Render />
+        </div>
+      </main>
+    </MotionProvider>
   );
 }
 

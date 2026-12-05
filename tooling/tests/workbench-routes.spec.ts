@@ -544,3 +544,135 @@ test("DeskShell sidebar animates collapse and expand under default motion and se
     }
   }
 });
+
+test("WorkspaceTabBar sliding thumb animates between tabs under default motion and settles cleanly", async ({
+  page,
+}) => {
+  test.skip(!hc, "Real core binary not provided (SIGO_TEST_HC)");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-tab-motion-");
+  const socket = join(root, "hc.sock");
+  const core = isolatedCore(root, socket);
+  let local: LocalEnvironment | undefined;
+  let started = false;
+  try {
+    const { shell } = core.start();
+    started = true;
+    const extra = core.late("route-extra");
+    await writeSpaces(socket, [
+      {
+        id: "source",
+        name: "Source",
+        folder: "",
+        tabs: [tab("one", "One", shell), tab("two", "Two long title", extra)],
+      },
+    ]);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(local.href);
+    await expectSpace(page, "Source");
+
+    const one = page.locator('[data-workspace-tab="tb-one"]');
+    const two = page.locator('[data-workspace-tab="tb-two"]');
+    const oneThumb = one.locator('[data-slot="segment-thumb"]');
+    const twoThumb = two.locator('[data-slot="segment-thumb"]');
+
+    await expect(oneThumb).toBeVisible();
+    await expect(twoThumb).toHaveCount(0);
+
+    const startRect = await one.evaluate((el) => {
+      const { left, width } = el.getBoundingClientRect();
+      return { left, width };
+    });
+    const endRect = await two.evaluate((el) => {
+      const { left, width } = el.getBoundingClientRect();
+      return { left, width };
+    });
+    expect(endRect.left).toBeGreaterThan(startRect.left + 10);
+    expect(endRect.width).toBeGreaterThan(startRect.width + 20);
+
+    // Sample the visual bounding box of the shared-layout thumb across animation frames after click.
+    const sampled = page.evaluate(
+      () =>
+        new Promise<Array<{ left: number; width: number }>>((resolve) => {
+          const samples: Array<{ left: number; width: number }> = [];
+          const target = document.querySelector<HTMLElement>('[data-workspace-tab="tb-two"]');
+          if (!target) {
+            resolve(samples);
+            return;
+          }
+          target.addEventListener(
+            "click",
+            () => {
+              let remaining = 35;
+              const tick = () => {
+                const thumb = document.querySelector<HTMLElement>(
+                  '[data-workspace-tab="tb-two"] [data-slot="segment-thumb"]',
+                );
+                if (thumb) {
+                  const rect = thumb.getBoundingClientRect();
+                  samples.push({
+                    left: Math.round(rect.left * 10) / 10,
+                    width: Math.round(rect.width * 10) / 10,
+                  });
+                }
+                remaining -= 1;
+                if (remaining > 0) requestAnimationFrame(tick);
+                else resolve(samples);
+              };
+              requestAnimationFrame(tick);
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    await two.click();
+    await expect(twoThumb).toBeVisible();
+    const frames = await sampled;
+
+    const intermediateLefts = new Set(
+      frames
+        .map((frame) => frame.left)
+        .filter((left) => left > startRect.left + 1 && left < endRect.left - 1),
+    );
+    expect(intermediateLefts.size).toBeGreaterThanOrEqual(2);
+
+    await expect
+      .poll(async () => {
+        const thumbBox = await twoThumb.evaluate((el) => el.getBoundingClientRect());
+        const tabBox = await two.evaluate((el) => el.getBoundingClientRect());
+        return (
+          Math.abs(thumbBox.left - tabBox.left) <= 1 && Math.abs(thumbBox.width - tabBox.width) <= 1
+        );
+      })
+      .toBe(true);
+
+    // Under reduced motion, switching back settles cleanly onto the first tab.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await one.click();
+    await expect(oneThumb).toBeVisible();
+    await expect(twoThumb).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const thumbBox = await oneThumb.evaluate((el) => el.getBoundingClientRect());
+        const tabBox = await one.evaluate((el) => el.getBoundingClientRect());
+        return (
+          Math.abs(thumbBox.left - tabBox.left) <= 1 && Math.abs(thumbBox.width - tabBox.width) <= 1
+        );
+      })
+      .toBe(true);
+  } finally {
+    try {
+      await local?.dispose();
+    } finally {
+      try {
+        if (started) core.stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});

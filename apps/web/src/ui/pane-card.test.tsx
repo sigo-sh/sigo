@@ -207,9 +207,9 @@ describe("PaneCard terminal | chat body", () => {
     expect(screen.getByRole("region", { name: "claude terminal" })).toBe(parts().card);
   });
 
-  test("renders capsule Terminal | Chat switch in header when chatAvailable and onView are provided", () => {
+  test("renders capsule Terminal | Chat switch with sliding thumb when chatAvailable and onView are provided", () => {
     const onView = vi.fn();
-    render(
+    const { rerender } = render(
       <PaneCard
         status="attention"
         focused
@@ -223,10 +223,30 @@ describe("PaneCard terminal | chat body", () => {
       </PaneCard>,
     );
     expect(screen.getByRole("tablist", { name: "View" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+    const terminalTab = screen.getByRole("tab", { name: "Terminal" });
     const chatTab = screen.getByRole("tab", { name: "Chat" });
+    expect(terminalTab).toHaveAttribute("aria-selected", "true");
+    expect(terminalTab.querySelector('[data-slot="segment-thumb"]')).not.toBeNull();
     expect(chatTab).toHaveAttribute("aria-selected", "false");
+    expect(chatTab.querySelector('[data-slot="segment-thumb"]')).toBeNull();
+
     fireEvent.click(chatTab);
     expect(onView).toHaveBeenCalledWith("chat");
+
+    rerender(
+      <PaneCard
+        status="attention"
+        focused
+        title="claude"
+        view="chat"
+        chatAvailable
+        onView={onView}
+        chat={<p>Chat body</p>}
+      >
+        Terminal content
+      </PaneCard>,
+    );
+    expect(terminalTab.querySelector('[data-slot="segment-thumb"]')).toBeNull();
+    expect(chatTab.querySelector('[data-slot="segment-thumb"]')).not.toBeNull();
   });
 });

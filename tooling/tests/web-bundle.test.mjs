@@ -19,21 +19,45 @@ function readManifest() {
   return JSON.parse(readFileSync(manifestPath, "utf8"));
 }
 
-test("motion 特性包只经动态 import 加载，不进首屏 chunk", () => {
+test("motion feature bundle loads only via dynamic import and stays out of initial chunks", () => {
   const manifest = readManifest();
-  const entry = Object.values(manifest).find((chunk) => chunk.isEntry);
-  assert.ok(entry, "manifest 里没有入口 chunk");
+  const entryKey = Object.keys(manifest).find((key) => manifest[key]?.isEntry);
+  assert.ok(entryKey, "manifest is missing an entry chunk");
+
+  // Walk the full static initial chunk graph (entry + transitive static imports), because Rolldown
+  // splits shared UI/motion modules imported by both the root shell and lazy route chunks.
+  const initialChunks = new Set();
+  const dynamicImports = new Set();
+  const queue = [entryKey];
+  while (queue.length > 0) {
+    const key = queue.pop();
+    if (!key || initialChunks.has(key) || !manifest[key]) continue;
+    initialChunks.add(key);
+    for (const imported of manifest[key].imports ?? []) queue.push(imported);
+    for (const dynamic of manifest[key].dynamicImports ?? []) dynamicImports.add(dynamic);
+  }
 
   const features = "src/ui/motion/features.ts";
-  assert.ok(manifest[features], "motion 特性包没有独立成 chunk");
-  assert.ok(entry.dynamicImports?.includes(features), "入口应以动态 import 引用特性包");
-  assert.ok(!entry.imports?.includes(features), "特性包不能被入口静态导入");
+  assert.ok(manifest[features], "motion feature bundle must be emitted as its own chunk");
+  assert.ok(
+    dynamicImports.has(features),
+    "initial chunk graph should reference motion features via dynamic import",
+  );
+  assert.ok(
+    !initialChunks.has(features),
+    "motion feature bundle must not be statically imported by initial chunks",
+  );
 
-  // `dragSnapToOrigin` only appears in domMax drag features, confirming feature code was not bundled into the entry.
-  const entryCode = readFileSync(resolve(dist, entry.file), "utf8");
+  // `dragSnapToOrigin` only appears in domMax drag features, confirming feature code was not bundled into any initial chunk.
   const featuresCode = readFileSync(resolve(dist, manifest[features].file), "utf8");
   assert.ok(featuresCode.includes("dragSnapToOrigin"));
-  assert.ok(!entryCode.includes("dragSnapToOrigin"));
+  for (const key of initialChunks) {
+    const chunkCode = readFileSync(resolve(dist, manifest[key].file), "utf8");
+    assert.ok(
+      !chunkCode.includes("dragSnapToOrigin"),
+      `initial chunk ${key} unexpectedly bundled domMax feature code`,
+    );
+  }
 });
 
 test("生产构建不含组件 Gallery 路由与 fixture（SIGO-136）", () => {
