@@ -2,10 +2,11 @@ import { expect, type Page } from "@playwright/test";
 
 export { classifyWorkbench, type SceneRegions } from "../bench/space-switch/frame-classifier.ts";
 
+export type WorkbenchFrame = { png: Buffer; time: number };
+
 /** Full-page compositor frames emitted by Chromium. The compositor may coalesce frames; timestamp gaps are preserved with the raw images. */
-export async function captureWorkbench(page: Page) {
+export async function captureWorkbench(page: Page, frames: WorkbenchFrame[] = []) {
   const session = await page.context().newCDPSession(page);
-  const frames: { png: Buffer; time: number }[] = [];
   session.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
     frames.push({ png: Buffer.from(data, "base64"), time: metadata.timestamp ?? 0 });
     void session.send("Page.screencastFrameAck", { sessionId }).catch(() => undefined);

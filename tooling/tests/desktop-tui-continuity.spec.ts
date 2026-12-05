@@ -8,7 +8,7 @@ import { cleanUp, coreRpc, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { localPresizes } from "./local-environment.ts";
 import { decodePng } from "./png-pixels.ts";
-import { captureWorkbench } from "./space-switch-frames.ts";
+import { captureWorkbench, type WorkbenchFrame } from "./space-switch-frames.ts";
 import { referenceFrame } from "./space-switch-timing.ts";
 
 for (const entry of [
@@ -182,7 +182,8 @@ for (const entry of [
         observer.observe(document.body, { childList: true, subtree: true });
         Reflect.set(window, "sceneOverlays", overlays);
       });
-      const stop = await captureWorkbench(page);
+      const frames: WorkbenchFrame[] = [];
+      const stop = await captureWorkbench(page, frames);
       const target = tabEntry
         ? page.getByRole("tab", { name: "Vim", exact: true })
         : entry === "Spaces"
@@ -211,9 +212,14 @@ for (const entry of [
               .boundingBox({ timeout: 5_000 })
           : sourceBox;
       if (!box) throw new Error("Missing Vim terminal viewport.");
-      // Compositor may skip refreshes with no pixel changes; allow time to capture the final live frame.
-      await page.waitForTimeout(200);
-      const frames = await stop();
+      // Keep the same screencast running until it has captured the target, even if the DOM already switched.
+      try {
+        await expect.poll(() => frames.some(({ png }) => marker(png, box).length > 0)).toBe(true);
+        // Compositor may skip refreshes with no pixel changes; allow time to capture the final live frame.
+        await page.waitForTimeout(200);
+      } finally {
+        await stop();
+      }
       const settled = await referenceFrame(page);
       await info.attach("Settled frame", { body: settled, contentType: "image/png" });
       const expected = marker(settled, box);
