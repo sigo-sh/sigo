@@ -15,8 +15,8 @@ The user-facing name for an environment in the UI (`My computers`, `This compute
 _Avoid_: Machine (as the primary user-facing name for a host computer)
 
 **Cloud environment**:
-A 24/7 isolated environment hosted by Sigo for a user. In both the domain model and UI it behaves like any other environment, with automatic sleep/wake and metered cloud runtime.
-_Avoid_: Cloud VM, cloud sandbox, cloud bot
+A 24/7 isolated environment hosted by Sigo for a user (`Running`, `Hibernated`, or `Waking`). In both the domain model and UI it behaves like any other environment, with automatic hibernation/wake and metered monthly cloud runtime ([Design Decision 0054](./docs/design/decisions/0054-cloud-environment-quota.md)).
+_Avoid_: Cloud VM, cloud sandbox, cloud bot, standby, dormant
 
 **Account**:
 A user's identity on a Sigo service. Devices signed into the same account can discover its linked environments, but account sign-in alone never grants direct access to an environment.
@@ -134,24 +134,79 @@ _Avoid_: Continue watching
 ### Bots
 
 **Bot**:
-A persistent digital teammate with a name, avatar, role (`SOUL.md`), and memory (`MEMORY.md`), bound to one environment (local or cloud), communicating through a single bot conversation to accept work, delegate runs, report progress, and ask for decisions ([Design Decision 0049](./docs/design/decisions/0049-bot-model.md)).
-_Avoid_: Local bot, cloud bot (as distinct bot types), robot
+A persistent digital teammate with a name, avatar, soul (`SOUL.md`), and bot memory (`MEMORY.md`), bound to one environment (local or cloud), communicating through a single bot conversation to accept work, delegate runs, report progress, and ask for decisions ([Design Decision 0049](./docs/design/decisions/0049-bot-model.md)).
+_Avoid_: Local bot, cloud bot (as distinct bot types), robot, owner bot
+
+**Bot conversation**:
+The single, continuous conversation between a user and a bot where requests, updates, collapsed activity, decision cards, and settings cards appear. A bot never opens side threads.
+_Avoid_: Thread, bot session, chat room
+
+**Bot turn**:
+One wake-to-idle reasoning cycle in which a bot processes a user message, trigger, run event, or card resolution inside its bot conversation.
+_Avoid_: Run (reserved for a bot task's coding session), fiber, thread run
+
+**Soul**:
+A bot's role, responsibilities, and communication rules stored in `SOUL.md` and carried with the bot across environment migrations.
+_Avoid_: Persona, system prompt
+
+**Bot memory**:
+Facts, preferences, and project conventions maintained per bot in `MEMORY.md`, surfaced via memory receipts in the bot conversation, and carried with the bot across environment migrations.
+_Avoid_: Owner profile, shared profile
 
 **Bot task**:
 A unit of work accepted by a bot, carrying an ID (e.g., `#41`), source, acceptance criteria, and status (`Planned`, `In progress`, `Waiting`, `Needs you`, `Done`, `Failed`, `Canceled`). A task enters `Inbox` as a single row; its underlying runs do not appear as separate rows.
 _Avoid_: Ticket, item, issue (when referring to a bot task)
 
 **Run**:
-An individual agent session executing work for a bot task—a terminal and its agent inside a worktree, with lifecycle owned by core. A task may have multiple runs. **`Run` is an internal code and documentation term and must not appear in user-facing UI** (for example, use `Approve` rather than `Approve run`).
+An individual agent session executing work for a bot task - a terminal and its agent inside a worktree, with lifecycle owned by core. A task may have multiple runs. **`Run` is an internal code and documentation term and must not appear in user-facing UI** (for example, use `Approve` rather than `Approve run`).
 _Avoid_: Worker, execution record
 
+**Decision card**:
+A structured prompt in a bot conversation (also surfaced in `Inbox` and queue mode) requiring an explicit human decision in one of four variants: `Question`, `Guardrail`, `Delivery`, or `Error` ([Design Decision 0050](./docs/design/decisions/0050-bot-chat-and-cards.md)). Answering on any trusted device settles the card everywhere; invalidated premises mark it `Expired`.
+_Avoid_: Approval, proposal, request card (reserved for terminal `Request`)
+
+**Settings card**:
+An inline configuration card in a bot conversation used to connect services, bind repositories, configure routines, or migrate environments ([Design Decision 0050](./docs/design/decisions/0050-bot-chat-and-cards.md)).
+
 **Proof**:
-The verification package produced by a run—summary, acceptance criteria check, test/CI results, QA screenshots or recordings, live preview, and read-only diff—presented on a delivery card. User-facing UI labels this **`Delivery evidence`**.
+The verification package produced by a run - summary, acceptance criteria check, test/CI results, QA screenshots or recordings, live preview, and read-only diff - presented on a delivery decision card. User-facing UI labels this **`Delivery evidence`**.
 _Avoid_: Deliverables (in UI)
 
 **Guardrail**:
-A rule that forces a bot to pause for explicit human approval before high-risk actions such as merging to the main branch, production writes, sign-ins/2FA, or timeouts. Guardrail approvals can never be answered by delegation.
+A rule that forces a bot to pause with a `Guardrail` decision card for explicit human approval before high-risk actions such as merging to the main branch, external writes, sign-ins/2FA, or run timeouts. Guardrail approvals can never be answered by delegation.
+
+**Autonomy level**:
+A bot's policy governing which run questions it may answer via a delegated answer: `Ask everything`, `Routine questions` (default), or `All except guardrails`.
+_Avoid_: Auto mode, full auto, trust computer
 
 **Delegated answer**:
-An answer a bot provides on the user's behalf when a run blocks on a question within the user's authorized autonomy level. Every delegated answer is logged and correctable; anything outside authorization escalates to `Needs you`.
+An answer a bot provides on the user's behalf when a run blocks on a question within the bot's autonomy level. Every delegated answer is logged and correctable; anything outside authorization escalates to `Needs you`.
 _Avoid_: Proxy answer
+
+**Skill**:
+A named, reusable procedural guide (`SKILL.md` plus optional reference text files) loaded on demand by a bot or mounted into its runs. Skills track version provenance and untrusted-content taint, and never grant permissions on their own.
+_Avoid_: Plugin, playbook, recipe, prompt template
+
+**Official skill**:
+A platform-maintained skill shipped by Sigo (such as `Issue -> PR`, `Sentry hotfix`, or `PR acceptance`) enabled by reference so updates arrive without overwriting a bot's `SOUL.md`. Users can fork an official skill into an editable skill.
+_Avoid_: Built-in capability, hardcoded template prompt
+
+**Skill catalog**:
+The compact index of enabled skill names and descriptions included in a bot's prompt so the bot can load full skill contents on demand.
+_Avoid_: Skill list
+
+**Routine**:
+A standing job owned by a bot pairing one trigger with natural-language instructions for the bot to evaluate and act on when the trigger fires. User-facing settings group these under **`Triggers and automations`** ([Design Decision 0051](./docs/design/decisions/0051-bot-home-and-sidebar.md)).
+_Avoid_: Cron job, strategy, background script
+
+**Trigger**:
+The event source that wakes a routine: a `Schedule`, a deterministic `Condition` (evaluated without calling a model and armed with hysteresis), or an inbound `Webhook`.
+_Avoid_: Watcher, listener
+
+**Connector**:
+The definition of an external service type integrated with bots (such as GitHub, Linear, Sentry, or an owner-added remote MCP server), declaring its authentication flow, tool manifest, and each tool's effect class (`read`, `own write`, or `external send`).
+_Avoid_: Plugin, integration, app
+
+**Connection**:
+An authorized, credentialed instance of a connector stored inside an environment, granted to individual bots via a **connection grant** (`off`, `read`, or `write`). User-facing UI labels these **`Connected services`** ([Design Decision 0051](./docs/design/decisions/0051-bot-home-and-sidebar.md)).
+_Avoid_: Connector (when referring to a specific authorized account), raw token

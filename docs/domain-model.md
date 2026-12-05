@@ -1,8 +1,9 @@
-# Sigo Domain Model (Review Draft v3)
+# Sigo Domain Model (Review Draft v4)
 
 > Criteria: consistent ubiquitous language, single authority per state, unidirectional dependencies, and clear aggregate transaction boundaries.
 > Changes from v1 to v2: `relay` returned to the context layer; `device` split into two models; `presence` demoted to a read model; `terminals` clarified as a projection rather than an aggregate; deployment mapping and consistency boundaries added.
 > Changes from v2 to v3: accounts and relay replace invite codes ([ADR-0002](./adr/0002-accounts-and-relay-replace-invites.md)). `accounts` is implemented with better-auth; `PairingInvite` is removed and replaced by `AccessPolicy`, `PendingApproval`, and `AddDeviceTicket`; Companion proves its identity to the relay with its environment key instead of shared secrets.
+> Changes from v3 to v4: 24/7 Sigo Bots and zero-knowledge Cloud environments added ([ADR-0030](./adr/0030-container-unified-bot-runtime-and-zero-knowledge-cloud-environments.md), [ADR-0031](./adr/0031-bot-agent-layering-capability-contexts-and-pi-engine-quarantine.md), [ADR-0032](./adr/0032-stateful-subscription-cli-provider-adapter-and-quota-coalescing.md)). Six contexts added (`bots`, `skills`, `routines`, `connectors`, `model-access`, `cloud-environments`) with four React-free foundation packages (`sqlite-store`, `decision-protocol`, `bot-tooling`, `pi-brain-adapter`); `terminals` retains zero-orchestration purity while `bots` owns Bot brain orchestration over `bots.sqlite` and disposable `pi-engine.sqlite`.
 
 ---
 
@@ -70,15 +71,16 @@ Agents with a shared-layout pane form top-level rows, with live sub-agents neste
 
 ---
 
-## 2. Bounded contexts (7 total)
+## 2. Bounded contexts (13 total)
 
-### Cloud side · `apps/relay` (one Worker, three contexts)
+### Cloud side · `apps/relay` (one Worker, four contexts)
 
-| Context           | Aggregates / Read models                                                                   | Invariants                                                                                                                                                                                                                        | Dependencies                  |
-| ----------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| **accounts**      | `Account` (`plan`, `environmentQuota`), `AccountSession`, `DeviceAuthorization` (CLI code) | An environment belongs to one account; plan downgrade never unlinks existing environments, only blocks new links; phones and browsers do not consume quota; deleting an account unlinks all environments and revokes OAuth tokens | —                             |
-| **relay**         | `EnvironmentLink`, `TunnelAllocation`, `BootstrapGrant`                                    | `environmentId` cannot relink with a different key; grants are single-use, valid 60 s, bound to one device public key and one environment; issued only to the owning account; relay never holds access sessions                   | `accounts` (sessions & quota) |
-| **notifications** | `PushRegistration`, `Delivery`; read model `PresenceSnapshot`                              | At most one delivery per `(environment, terminal, turn, state)`; payloads are end-to-end encrypted; revocation deletes registrations                                                                                              | `relay` (link status)         |
+| Context                | Aggregates / Read models                                                                          | Invariants                                                                                                                                                                                                                                 | Dependencies                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| **accounts**           | `Account` (`plan`, `environmentQuota`), `AccountSession`, `DeviceAuthorization` (CLI code)        | An environment belongs to one account; plan downgrade never unlinks existing environments, only blocks new links; phones and browsers do not consume quota; deleting an account unlinks all environments and revokes OAuth tokens          | —                                     |
+| **relay**              | `EnvironmentLink`, `TunnelAllocation`, `BootstrapGrant`, `SealedWebhookMailbox`                   | `environmentId` cannot relink with a different key; grants are single-use, valid 60 s, bound to one device public key and one environment; inbound webhooks seal immediately with `ingressPublicKey` in memory so plaintext never persists | `accounts` (sessions & quota)         |
+| **notifications**      | `PushRegistration`, `Delivery`; read models `PresenceSnapshot`, `BotPresenceSnapshot`             | At most one delivery per `(environment, terminal, turn, state)` or `(environment, bot, cardId)`; payloads are end-to-end encrypted; revocation deletes registrations                                                                       | `relay` (link status)                 |
+| **cloud-environments** | `CloudEnvironmentHost` (`Running \| Hibernated \| Waking`), `CloudRuntimeLedger` (monthly bucket) | Container holds zero cloud-side plaintext sessions; `onWake` schedules DO alarms before hibernation; exhausting monthly runtime locks continued execution while keeping `EncryptedBotReadSnapshot` history and local migration unlocked    | `accounts/contract`, `relay/contract` |
 
 > Deployment: all three contexts run in the same Worker. `accounts` is backed by better-auth, with accounts, sessions, device codes, and `EnvironmentLink` stored in D1; `EnvironmentRelay` (one Durable Object per environment) holds only live connections and tunnels and verifies account JWTs locally via JWKS without touching the database. All clients use Bearer sessions. The static Web site is hosted separately from the Worker; the Worker never serves frontend code.
 
@@ -88,12 +90,17 @@ Agents with a shared-layout pane form top-level rows, with live sub-agents neste
 
 > Target architecture ([ADR-0007](./adr/0007-agent-status-inbox.md)): Inbox marks, delivery deduplication, and request verification stay on the environment; push dispatch lives in the service's notifications gateway, which stores only push tokens and forwards sealed payloads, while Live Activities go straight from the official gateway to APNs. Self-hosted services forward through the official gateway using per-`(app installation × environment)` push credentials.
 
-### Environment side · `apps/companion` (one Node process, two contexts)
+### Environment side · `apps/companion` (one Node process, seven contexts)
 
-| Context         | Aggregates                                                                                                                                                          | Invariants                                                                                                                                                                                                                                                                                                             | Dependencies                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **access**      | `TrustedDevice`, `AccessSession`, `AccessPolicy`, `PendingApproval`, `AddDeviceTicket`                                                                              | Grants and tickets redeem at most once; grant account must match linked account; approvals bind public key fingerprints; revoking a key revokes all its sessions; scopes only narrow; `AccessPolicy` changes only locally or from a trusted device                                                                     | `relay/contract` (`BootstrapGrant`) |
-| **environment** | `Environment` (`id`, `name`, `version`, `capabilities`, `routes[]`); read-only catalogs `CoreSession`, `Machine`; repository projection (branch, behind, worktrees) | `id` persists across restarts; route changes require confirmation; version incompatibility stops cleanly without silent downgrade; read-only catalogs never drive local decisions; `Machine` layout/terminal actions inherit host authorization ([ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)) | `access` (auth), `hc-transport`     |
+| Context          | Aggregates                                                                                                                                                          | Invariants                                                                                                                                                                                                                                                                                                             | Dependencies                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| **access**       | `TrustedDevice`, `AccessSession`, `AccessPolicy`, `PendingApproval`, `AddDeviceTicket`                                                                              | Grants and tickets redeem at most once; grant account must match linked account; approvals bind public key fingerprints; revoking a key revokes all its sessions; scopes only narrow; `AccessPolicy` changes only locally or from a trusted device                                                                     | `relay/contract` (`BootstrapGrant`)                                  |
+| **environment**  | `Environment` (`id`, `name`, `version`, `capabilities`, `routes[]`); read-only catalogs `CoreSession`, `Machine`; repository projection (branch, behind, worktrees) | `id` persists across restarts; route changes require confirmation; version incompatibility stops cleanly without silent downgrade; read-only catalogs never drive local decisions; `Machine` layout/terminal actions inherit host authorization ([ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)) | `access` (auth), `hc-transport`                                      |
+| **bots**         | `Bot` (`Soul`, `BotMemory`, `AutonomyLevel`, `GuardrailPolicy`), `BotConversation`, `BotTurn`, `BotTask` (`#41`, `Proof`), `DecisionCard`, `SettingsCard`           | One `BotConversation` per `Bot`; `Guardrail`s never answer by delegation; `Run`s attach as `(coreId, terminalAddress, worktree)` value objects owned by `herdr-core`; tainted `BotTurn`s cannot auto-write `MEMORY.md`                                                                                                 | `environment/contract`, `terminals/contract`, `relay/contract`       |
+| **skills**       | `Skill` (`SKILL.md` folder), `OfficialSkill`, `SkillVersion`                                                                                                        | Versions are immutable and inherit untrusted taint provenance; tainted turns require `DecisionCard` approval to save skills; skills never grant tool or connector permissions                                                                                                                                          | `bot-tooling`, `sqlite-store` (zero sibling context imports)         |
+| **routines**     | `Routine` (`Schedule \| Condition \| Webhook`), `ConditionState`, `WebhookEndpoint`, `InboundDelivery`                                                              | Deterministic `Condition` checks never call a model and re-arm only across hysteresis thresholds; webhook tokens persist as hashes only; backlog coalesces by `(source, entityKey)` while offline or paused on quota                                                                                                   | `relay/contract`, `bot-tooling`, `sqlite-store`                      |
+| **connectors**   | `Connection` (environment-scoped), `ConnectionGrant` (per-Bot), `McpFrozenManifest`                                                                                 | Credentials persist encrypted inside `Companion` only (never in cloud); owner-added MCP manifests freeze on review and disable on schema drift; `external_send` tools always require a `Guardrail` `DecisionCard`                                                                                                      | `relay/contract`, `decision-protocol`, `bot-tooling`, `sqlite-store` |
+| **model-access** | `ModelCredential`, `CliSubscription`, `ModelSlotConfig`, `QuotaWindowState`                                                                                         | Credentials and CLI subscriptions are environment-scoped and never silently fall back across billing modes; subscription window exhaustion sets `QuotaWindowState(resetsAt)` and moves active tasks to `Waiting (quota)`                                                                                               | `bot-tooling`, `sqlite-store` (zero sibling context imports)         |
 
 > Deployment: Companion is the sole environment service per computer ([ADR-0014](./adr/0014-one-environment-service-per-computer.md)), running the two contexts above plus the server sides of `terminals`, `layout`, and Inbox marks. One implementation runs under two hosts: an Electron utility process (`CompanionHost`) in the desktop app, or `sigo start` under systemd/launchd on servers. Only one Companion may hold a state directory at a time; if a CLI Companion is already running, Desktop connects to it instead of spawning a second instance ([ADR-0006](./adr/0006-desktop-hosted-companion.md)).
 >
@@ -109,10 +116,15 @@ Agents with a shared-layout pane form top-level rows, with live sub-agents neste
 ### Dependency graph
 
 ```
-Cloud:       accounts ← relay ← notifications
-Environment: relay/contract ← access ← environment
-Shared:      environment ← terminals ; terminals ← layout
-Protocol:    hc-rpc ← hc-transport ← environment/infrastructure
+Cloud:        accounts ← relay ← notifications
+              accounts/contract + relay/contract ← cloud-environments
+Environment:  relay/contract ← access ← environment
+              environment/contract + terminals/contract + relay/contract ← bots
+              relay/contract ← routines ; relay/contract ← connectors
+              (bots, skills, routines, connectors, model-access have zero sibling imports; wired solely in apps/companion)
+Shared:       environment ← terminals ; terminals ← layout
+Bot packages: sqlite-store ← decision-protocol ← bot-tooling ← pi-brain-adapter (quarantines @earendil-works/pi-* & CLI SDKs)
+Protocol:     hc-rpc ← hc-transport ← environment/infrastructure
 ```
 
 Acyclic. Only `/contract` may cross trust boundaries.
@@ -121,22 +133,29 @@ Acyclic. Only `/contract` may cross trust boundaries.
 
 ## 3. State ownership
 
-| State                                                                                      | Authority              | Sigo's role                |
-| ------------------------------------------------------------------------------------------ | ---------------------- | -------------------------- |
-| Account, plan, quota, `AccountSession`, device codes                                       | Cloud                  | Owns                       |
-| `EnvironmentLink` / Tunnel / `BootstrapGrant`                                              | Cloud                  | Owns                       |
-| `PushRegistration` / `Delivery`                                                            | Cloud                  | Owns                       |
-| `PresenceSnapshot`                                                                         | Published by env       | Encrypted cloud projection |
-| `TrustedDevice` / `AccessSession` / `AccessPolicy` / `PendingApproval` / `AddDeviceTicket` | Environment            | Owns                       |
-| Environment identity and routes                                                            | Environment            | Owns                       |
-| `CoreSession` / `Machine` catalogs                                                         | `herdr-core`           | Read-only catalog          |
-| `Terminal` / `Status` / `Turn` / `Parent`                                                  | `herdr-core`           | Projection only            |
-| Agent status, turn, seen progress, and request staleness                                   | `herdr-core`           | Source facts and labels    |
-| `InboxMark` (read, snoozed, muted, pinned)                                                 | Environment            | Owns                       |
-| Takeover log (which trusted device took control/typed and when via Sigo)                   | Environment            | Owns (bounded)             |
-| Desktop focus (for Handoff: last viewed terminal, away state)                              | Environment            | Owns (transient)           |
-| Terminal bytes and screen                                                                  | `herdr-core`           | Forwards only              |
-| Spaces / tabs / panes                                                                      | Client-shared document | Owns (via CAS)             |
+| State                                                                                      | Authority                | Sigo's role                                |
+| ------------------------------------------------------------------------------------------ | ------------------------ | ------------------------------------------ |
+| Account, plan, quota, `AccountSession`, device codes                                       | Cloud                    | Owns                                       |
+| `EnvironmentLink` / Tunnel / `BootstrapGrant`                                              | Cloud                    | Owns                                       |
+| `PushRegistration` / `Delivery`                                                            | Cloud                    | Owns                                       |
+| `PresenceSnapshot`                                                                         | Published by env         | Encrypted cloud projection                 |
+| `TrustedDevice` / `AccessSession` / `AccessPolicy` / `PendingApproval` / `AddDeviceTicket` | Environment              | Owns                                       |
+| Environment identity and routes                                                            | Environment              | Owns                                       |
+| `CoreSession` / `Machine` catalogs                                                         | `herdr-core`             | Read-only catalog                          |
+| `Terminal` / `Status` / `Turn` / `Parent`                                                  | `herdr-core`             | Projection only                            |
+| Agent status, turn, seen progress, and request staleness                                   | `herdr-core`             | Source facts and labels                    |
+| `InboxMark` (read, snoozed, muted, pinned)                                                 | Environment              | Owns                                       |
+| Takeover log (which trusted device took control/typed and when via Sigo)                   | Environment              | Owns (bounded)                             |
+| Desktop focus (for Handoff: last viewed terminal, away state)                              | Environment              | Owns (transient)                           |
+| Terminal bytes and screen                                                                  | `herdr-core`             | Forwards only                              |
+| Spaces / tabs / panes                                                                      | Client-shared document   | Owns (via CAS)                             |
+| `CloudEnvironmentHost` / `CloudRuntimeLedger`                                              | Cloud                    | Owns (zero plaintext conversation state)   |
+| `SealedWebhookMailbox`                                                                     | Cloud (transient)        | Stores X25519 sealed ciphertexts until ack |
+| `BotPresenceSnapshot` / `EncryptedBotReadSnapshot`                                         | Published by env         | Encrypted cloud/R2 read projections        |
+| `Bot`, `Soul` (`SOUL.md`), `BotMemory` (`MEMORY.md`), `BotConversation`, `BotTurn`         | Environment              | Owns (`bots.sqlite` + Bot files)           |
+| `BotTask` (`#41`), `Proof`, `DecisionCard`, `SettingsCard`, `DelegatedAnswer`              | Environment              | Owns (`bots.sqlite`)                       |
+| `Skill` / `SkillVersion`, `Routine` / `ConditionState`, `Connection`, `QuotaWindowState`   | Environment              | Owns (`bots.sqlite` namespaced tables)     |
+| Active brain fibers, prompt-cache window, compaction `head`, `ToolPark` signals            | Environment (disposable) | Engine cache in `pi-engine.sqlite`         |
 
 ---
 
@@ -144,24 +163,29 @@ Acyclic. Only `/contract` may cross trust boundaries.
 
 Must stay within a single transaction / critical section:
 
-| Rule                                      | Boundary                                                                                                                       |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Enforce quota when linking an environment | Inside `relay`: single conditional D1 insert checking quota and inserting `EnvironmentLink` atomically                         |
-| Redeem grant / ticket at most once        | Inside `access`: record used `jti` + create `TrustedDevice` + create `AccessSession` (or `PendingApproval`) in one transaction |
-| Approve a pending device                  | Inside `access`: consume `PendingApproval` + create `TrustedDevice` + create `AccessSession` atomically                        |
-| Revoking a device revokes all sessions    | Single transaction inside `access`                                                                                             |
-| Layout writes                             | Client: `doc.set` with version CAS                                                                                             |
-| Space order                               | Derived identically by all clients; full order written at once, rejected as stale if ID set differs (SIGO-198)                 |
-| Delivery deduplication                    | Inside `notifications`: `Delivery` unique key                                                                                  |
+| Rule                                      | Boundary                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enforce quota when linking an environment | Inside `relay`: single conditional D1 insert checking quota and inserting `EnvironmentLink` atomically                                                        |
+| Redeem grant / ticket at most once        | Inside `access`: record used `jti` + create `TrustedDevice` + create `AccessSession` (or `PendingApproval`) in one transaction                                |
+| Approve a pending device                  | Inside `access`: consume `PendingApproval` + create `TrustedDevice` + create `AccessSession` atomically                                                       |
+| Revoking a device revokes all sessions    | Single transaction inside `access`                                                                                                                            |
+| Layout writes                             | Client: `doc.set` with version CAS                                                                                                                            |
+| Space order                               | Derived identically by all clients; full order written at once, rejected as stale if ID set differs (SIGO-198)                                                |
+| Delivery deduplication                    | Inside `notifications`: `Delivery` unique key                                                                                                                 |
+| Settle `DecisionCard` / `SettingsCard`    | Inside `apps/companion` (`bots.sqlite`): CAS card status + mutate `BotTask`/`Routine`/`ConnectionGrant` + append receipt + enqueue `engine_outbox` atomically |
+| Brain tool domain writes                  | Inside `bots.sqlite`: idempotent commit keyed by `(botId, piToolCallId)` before returning result or `ToolPark` to `pi-durable`                                |
+| Cloud runtime lease & quota lock          | Inside `cloud-environments`: check/debit `CloudRuntimeLedger` + transition `CloudEnvironmentHost` atomically                                                  |
 
 Must be eventually consistent:
 
-| Rule                                     | Mechanism                                                                                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Terminal projection consistent with core | `events.subscribe` + sequence reconciliation + reconnect snapshot                                                                                 |
-| Presence consistent with Terminal        | Companion publishes from core events; monotonic `turn`, older snapshots dropped                                                                   |
-| Tunnel status vs. environment link       | Environment report after relay reconnect is authoritative                                                                                         |
-| Account deletion vs. environment trust   | Cloud unlinks and stops signing grants; existing `TrustedDevice` records stay under environment control while local status shows account unlinked |
+| Rule                                     | Mechanism                                                                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terminal projection consistent with core | `events.subscribe` + sequence reconciliation + reconnect snapshot                                                                                       |
+| Presence consistent with Terminal        | Companion publishes from core events; monotonic `turn`, older snapshots dropped                                                                         |
+| Tunnel status vs. environment link       | Environment report after relay reconnect is authoritative                                                                                               |
+| Account deletion vs. environment trust   | Cloud unlinks and stops signing grants; existing `TrustedDevice` records stay under environment control while local status shows account unlinked       |
+| `bots.sqlite` outbox vs. `pi-engine`     | Deterministic `operationId` / `SignalKey` replay on startup; `pi-engine.sqlite` is rebuildable from `SOUL.md`, `MEMORY.md`, and `bot_compaction_mirror` |
+| Cloud Bot read snapshots vs. live Bot    | Monotonic `snapshotSeq` encrypted by Companion on turn settle and pre-hibernation; live tunnel supersedes snapshot when connected                       |
 
 ---
 
@@ -191,34 +215,43 @@ Must be eventually consistent:
 
 ## 6. Frozen terminology
 
-| Term                      | Definition                                                                                                     | Avoid                             |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `Environment`             | Runtime managed by Sigo: Companion + its connected cores (shown as `Computer` in user-facing UI per ADR-0029)  | `machine` / `host` / `server`     |
-| `Machine target`          | Remote core linked via `hc machine`, prefixed in addresses (`Remote machine` in user-facing UI per ADR-0029)   | Do not use for `Environment`      |
-| `CoreSession`             | A core instance identified by `HC_SESSION`                                                                     | Bare `session`                    |
-| `Account`                 | A user's identity on a Sigo service                                                                            | `user`                            |
-| `AccountSession`          | Device sign-in session against an account (better-auth, Bearer)                                                | Never use as `AccessSession`      |
-| `AccessSession`           | Authorized session between a device and an environment (DPoP-bound)                                            | Bare `session`                    |
-| `AccessPolicy`            | Environment policy for new devices: immediate trust or require approval                                        | Never store in cloud              |
-| `PendingApproval`         | New device waiting for verification-code approval from a trusted device or local owner                         | `invite`                          |
-| `VerificationCode`        | Short code derived from environment public key, device public key, grant challenge, and committed device nonce | `PIN` / `pairing code`            |
-| `AddDeviceTicket`         | One-time QR credential issued locally on an environment; redeeming counts as pre-approved                      | `invite`                          |
-| `DeviceAuthorization`     | CLI device-code sign-in (RFC 8628)                                                                             | Confusing with `TrustedDevice`    |
-| `Service`                 | Backend providing accounts and relay (official or self-hosted)                                                 | `server` / `cloud`                |
-| `AttachSession`           | Transient viewer stream                                                                                        | Persisting                        |
-| `Terminal`                | Core's terminal record (projected only by Sigo)                                                                | `agent`                           |
-| `Agent`                   | Role of a `Terminal` that has reported status via OSC 7501                                                     | Treating as a separate entity     |
-| `Status` / `StatusRecord` | Root status and sub-records                                                                                    | Deriving locally                  |
-| `Turn`                    | Number of times root status has left `working`                                                                 | Using timestamps instead          |
-| `Space` / `Tab` / `Pane`  | Layout document hierarchy                                                                                      | `workspace`                       |
-| `LayoutDocument`          | Shared `herdr-app` layout document                                                                             | Treating as core state            |
-| `TrustedDevice`           | Public-key device trusted by an environment                                                                    | Confusing with `PushRegistration` |
-| `PushRegistration`        | Cloud push notification registration                                                                           | Confusing with `TrustedDevice`    |
-| `PresenceSnapshot`        | Metadata published by an environment and stored encrypted in the cloud                                         | Including terminal bytes          |
-| `EnvironmentLink`         | Link between an account and an environment                                                                     | `relay`                           |
-| `TunnelAllocation`        | Transport resource reaching an environment                                                                     | Treating as a domain entity       |
-| `BootstrapGrant`          | Single-use credential issued by relay for an account session, bound to one device public key and environment   | Bare `token`                      |
-| `Companion`               | Resident environment-side process                                                                              | Using as a context name           |
+| Term                       | Definition                                                                                                     | Avoid                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `Environment`              | Runtime managed by Sigo: Companion + its connected cores (shown as `Computer` in user-facing UI per ADR-0029)  | `machine` / `host` / `server`     |
+| `Machine target`           | Remote core linked via `hc machine`, prefixed in addresses (`Remote machine` in user-facing UI per ADR-0029)   | Do not use for `Environment`      |
+| `CoreSession`              | A core instance identified by `HC_SESSION`                                                                     | Bare `session`                    |
+| `Account`                  | A user's identity on a Sigo service                                                                            | `user`                            |
+| `AccountSession`           | Device sign-in session against an account (better-auth, Bearer)                                                | Never use as `AccessSession`      |
+| `AccessSession`            | Authorized session between a device and an environment (DPoP-bound)                                            | Bare `session`                    |
+| `AccessPolicy`             | Environment policy for new devices: immediate trust or require approval                                        | Never store in cloud              |
+| `PendingApproval`          | New device waiting for verification-code approval from a trusted device or local owner                         | `invite`                          |
+| `VerificationCode`         | Short code derived from environment public key, device public key, grant challenge, and committed device nonce | `PIN` / `pairing code`            |
+| `AddDeviceTicket`          | One-time QR credential issued locally on an environment; redeeming counts as pre-approved                      | `invite`                          |
+| `DeviceAuthorization`      | CLI device-code sign-in (RFC 8628)                                                                             | Confusing with `TrustedDevice`    |
+| `Service`                  | Backend providing accounts and relay (official or self-hosted)                                                 | `server` / `cloud`                |
+| `AttachSession`            | Transient viewer stream                                                                                        | Persisting                        |
+| `Terminal`                 | Core's terminal record (projected only by Sigo)                                                                | `agent`                           |
+| `Agent`                    | Role of a `Terminal` that has reported status via OSC 7501                                                     | Treating as a separate entity     |
+| `Status` / `StatusRecord`  | Root status and sub-records                                                                                    | Deriving locally                  |
+| `Turn`                     | Number of times root status has left `working`                                                                 | Using timestamps instead          |
+| `Space` / `Tab` / `Pane`   | Layout document hierarchy                                                                                      | `workspace`                       |
+| `LayoutDocument`           | Shared `herdr-app` layout document                                                                             | Treating as core state            |
+| `TrustedDevice`            | Public-key device trusted by an environment                                                                    | Confusing with `PushRegistration` |
+| `PushRegistration`         | Cloud push notification registration                                                                           | Confusing with `TrustedDevice`    |
+| `PresenceSnapshot`         | Metadata published by an environment and stored encrypted in the cloud                                         | Including terminal bytes          |
+| `EnvironmentLink`          | Link between an account and an environment                                                                     | `relay`                           |
+| `TunnelAllocation`         | Transport resource reaching an environment                                                                     | Treating as a domain entity       |
+| `BootstrapGrant`           | Single-use credential issued by relay for an account session, bound to one device public key and environment   | Bare `token`                      |
+| `Companion`                | Resident environment-side process                                                                              | Using as a context name           |
+| `Bot`                      | Persistent teammate bound to one `Environment` (`Soul` + `BotMemory` + single `BotConversation`)               | `local bot` / `cloud bot`         |
+| `BotConversation`          | Single continuous conversation of a `Bot`                                                                      | `thread` / `bot session`          |
+| `BotTurn`                  | One wake-to-idle reasoning cycle of a `Bot` inside its `BotConversation`                                       | `Run` / `fiber`                   |
+| `BotTask`                  | User-visible unit of Bot work (`#41`) entering `Inbox` as one row and producing `Proof` (`Delivery evidence`)  | `ticket` / `issue`                |
+| `Run`                      | `herdr-core` terminal + agent + worktree executing work for a `BotTask` (internal term, never in UI)           | Exposing `Run` in UI              |
+| `DecisionCard`             | Structured prompt (`Question \| Guardrail \| Delivery \| Error`) settled across trusted devices                | `approval` / `proposal`           |
+| `Skill`                    | On-demand `SKILL.md` procedural guide with immutable version provenance and untrusted taint tracking           | `plugin` / `playbook`             |
+| `Routine`                  | Standing Bot job pairing one `Trigger` (`Schedule \| Condition \| Webhook`) with instructions                  | `cron job` / `strategy`           |
+| `Connector` / `Connection` | External service definition (`Connector`) and environment-encrypted credentialed instance (`Connection`)       | Cloud-stored user OAuth secrets   |
 
 ---
 
@@ -227,31 +260,37 @@ Must be eventually consistent:
 ```
 apps/
   web/ desktop/ mobile/        Three client shells
-  companion/                   access · environment · RelayConnector
-  relay/                       accounts · relay · notifications (Worker + DO)
+  companion/                   access · environment · bots · skills · routines · connectors · model-access · pi-brain-adapter · RelayConnector
+  relay/                       accounts · relay · notifications · cloud-environments (Worker + DO)
 
 contexts/
-  accounts/        cloud    domain application infrastructure server contract
-  relay/           cloud    domain application infrastructure server contract
-  notifications/   cloud    domain application infrastructure server contract
-  access/          env      domain application infrastructure server contract
-  environment/     env      domain application infrastructure server headless
-  terminals/       shared   domain application infrastructure headless
-  layout/          shared   domain application infrastructure headless
+  accounts/            cloud    domain application infrastructure server contract client schema
+  relay/               cloud    domain application infrastructure server contract client schema
+  notifications/       cloud    domain application infrastructure server contract gateway schema
+  cloud-environments/  cloud    domain application infrastructure server contract client headless
+  access/              env      domain application infrastructure server contract client
+  environment/         env      domain application infrastructure server contract client headless
+  bots/                env      domain application infrastructure server contract client headless
+  skills/              env      domain application infrastructure server contract client headless
+  routines/            env      domain application infrastructure server contract client headless
+  connectors/          env      domain application infrastructure server contract client headless
+  model-access/        env      domain application infrastructure server contract client headless
+  terminals/           shared   domain application infrastructure server contract client headless
+  layout/              shared   domain application infrastructure server contract client headless
 
 packages/
-  hc-rpc/ hc-transport/ terminal-emulator/ uikit/ design-tokens/
-  i18n-locales/ observability/ runtime-registry/ desktop-bridge/
-  client-version/ contract-kit/
+  hc-rpc/ hc-transport/ terminal-vt/ terminal-renderer/ terminal-view/ design-tokens/
+  sqlite-store/ decision-protocol/ bot-tooling/ pi-brain-adapter/
+  observability/ runtime-registry/ desktop-bridge/ client-version/ contract-kit/
 ```
 
-Entry gates: `/contract` defines wire shapes; `/server` holds non-rendering runtimes (Worker or Companion) with no React; `.` exports headless React-free or JSX-free client logic.
+Entry gates: `/contract` defines wire shapes; `/server` holds non-rendering runtimes (Worker or Companion) with no React; `/client` holds React-free device protocol flows; `/headless` holds multi-client React hooks with no JSX.
 
 ---
 
 ## 8. Explicitly out of scope
 
-- No agent orchestration / threads / providers (t3code's domain).
+- No agent orchestration inside `@sigo/terminals` (`herdr-core` remains sole authority for terminal and `Run` lifecycles; Bot brain orchestration lives strictly in `@sigo/bots` and its sibling capability contexts per [ADR-0031](./adr/0031-bot-agent-layering-capability-contexts-and-pi-engine-quarantine.md)).
 - No modeling of holders, PTYs, or program lifecycles (owned by core).
 - No client-side recomputation of `status`, `turn`, `parent`, `news`, or `seen`.
 - Do not use the terms `workspace`, `project`, or `thread` for Sigo layout entities.
