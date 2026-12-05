@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { cleanUp, coreRpc, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
+import { localPresizes } from "./local-environment.ts";
 import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 import { referenceFrame } from "./space-switch-timing.ts";
@@ -63,7 +64,7 @@ for (const entry of [
             : "highlight SceneMarker ctermfg=Red ctermbg=Red",
           "-c",
           growing
-            ? "set laststatus=2 statusline=VIM-MARKER | autocmd VimResized * sleep 150m"
+            ? "set laststatus=2 statusline=VIM-STATUS | autocmd VimResized * sleep 150m"
             : "match SceneMarker /VIM-MARKER/",
           file,
         ],
@@ -73,6 +74,12 @@ for (const entry of [
         no_notify: true,
       });
       const { address } = z.object({ address: z.string() }).parse(opened.result);
+      const grid = () =>
+        coreRpc(socket, "terminal.get", { terminal: address }).then(({ result }) => {
+          const reply = z.object({ terminal: z.unknown().optional() }).parse(result);
+          return z.object({ cols: z.number(), rows: z.number() }).parse(reply.terminal ?? result);
+        });
+      expect(await grid()).toEqual(original);
       const { version } = z
         .object({ version: z.number() })
         .parse((await layoutRpc(socket, "doc.get")).result);
@@ -102,18 +109,50 @@ for (const entry of [
       });
       app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
       const page = await app.firstWindow();
-      const grid = () =>
-        coreRpc(socket, "terminal.get", { terminal: address }).then(({ result }) => {
-          const reply = z.object({ terminal: z.unknown().optional() }).parse(result);
-          return z.object({ cols: z.number(), rows: z.number() }).parse(reply.terminal ?? result);
-        });
       const source = page.locator(
         '.workspace-tree[data-scene-tab="tab-0"]:not([hidden]) .terminal-viewport',
       );
       await expect(source).toBeVisible();
       const sourceBox = await source.boundingBox({ timeout: 5_000 });
       if (!sourceBox) throw new Error("Missing source terminal viewport.");
-      await expect.poll(grid).toEqual(original);
+      if (entry === "Command palette standalone terminal") {
+        // The terminal has no pane in the layout and is sized when opened from the palette.
+        expect(await grid()).toEqual(original);
+      } else {
+        // Wait for SIGO-299 to pre-size the background pane while the source tab is still visible.
+        await expect
+          .poll(async () => {
+            const presize = (await localPresizes(page)).findLast(
+              (item) => item.address === address,
+            );
+            if (!presize) return undefined;
+            const { cols, rows } = presize;
+            const current = await grid();
+            return current.cols === cols && current.rows === rows ? current : undefined;
+          })
+          .toBeDefined();
+        const presized = await grid();
+        expect(presized).not.toEqual(original);
+        if (growing) {
+          // Core can report the new grid before Vim moves its status line. Wait for the hidden
+          // renderer to receive the redraw at the new bottom row before measuring the switch.
+          const canvas = page.locator('[data-scene-tab="tab-1"] .terminal-viewport canvas');
+          await expect
+            .poll(() =>
+              canvas.evaluate(async (element, row) => {
+                const hooks: { screenText(element: Element): Promise<string | undefined> } =
+                  Reflect.get(window, "sigoTerminalScreen");
+                return (await hooks.screenText(element))?.split("\n")[row];
+              }, presized.rows - 2),
+            )
+            .toContain("VIM-STATUS");
+        }
+        await expect(source).toBeVisible();
+      }
+      await info.attach("Pre-click PTY grid", {
+        body: JSON.stringify({ original, beforeClick: await grid() }),
+        contentType: "application/json",
+      });
       const marker = (png: Buffer, box: { x: number; y: number; height: number }) => {
         const frame = decodePng(png);
         const rows: number[] = [];
@@ -176,17 +215,17 @@ for (const entry of [
       await page.waitForTimeout(200);
       const frames = await stop();
       const settled = await referenceFrame(page);
-      await info.attach("稳定帧", { body: settled, contentType: "image/png" });
+      await info.attach("Settled frame", { body: settled, contentType: "image/png" });
       const expected = marker(settled, box);
       const actual = frames.map(({ png }) => marker(png, box)).filter((rows) => rows.length);
-      await info.attach("逐帧行高", {
+      await info.attach("Marker rows by frame", {
         body: JSON.stringify({ expected, actual }),
         contentType: "application/json",
       });
       for (const [index, { png }] of frames.entries()) {
         const rows = marker(png, box);
         if (rows.length && (rows.length !== expected.length || rows[0] !== expected[0]))
-          await info.attach(`过渡帧 ${index}`, { body: png, contentType: "image/png" });
+          await info.attach(`Transition frame ${index}`, { body: png, contentType: "image/png" });
       }
       expect(expected.length).toBeGreaterThan(5);
       expect(actual.length).toBeGreaterThan(0);
