@@ -248,6 +248,8 @@ function closed(route: Route) {
 function watchFirstScreen(mountId: number) {
   let screen = firstScreens.get(mountId);
   if (!screen) {
+    // Size skips pending mounts, so only accepted output can clear a pending replay here.
+    replayPending.delete(mountId);
     screen = new FirstScreen({
       schedule(ms, run) {
         const timer = setTimeout(run, ms);
@@ -298,7 +300,6 @@ function receive(key: string, record: DownstreamRecord) {
         redraws.get(record.mountId)?.output(record.data);
         winches.get(record.mountId)?.output(record.data);
         engine.write(String(record.mountId), record.data, { transfer: true });
-        replayPending.delete(record.mountId);
         watchFirstScreen(record.mountId);
       }
       return;
