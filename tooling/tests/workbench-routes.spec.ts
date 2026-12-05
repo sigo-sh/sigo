@@ -394,13 +394,18 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     const entry = sidebarOf(page).locator(`[data-inbox-entry*='"${ask}"'][data-slot="inbox-row"]`);
     await expect(entry).toHaveAttribute("data-group", "attention", { timeout: 20_000 });
     await expect(entry).not.toHaveAttribute("aria-current");
-    const coreId = new URL(page.url()).searchParams.get("core");
+    // The selected Space and Inbox can render before the router commits the Space URL.
+    const coreId = await spaceRow(page, "beta").getAttribute("data-core-id");
     expect(coreId).toBeTruthy();
+    const pathname = new URL(local.href).pathname;
+    await expect
+      .poll(() => place(page.url()))
+      .toEqual({ pathname, search: { core: coreId, space: "sp-beta" } });
     await entry.click();
     await expect
       .poll(() => place(page.url()))
       .toEqual({
-        pathname: new URL(local.href).pathname,
+        pathname,
         search: { core: coreId, space: "sp-alpha" },
       });
     await expectSpace(page, "alpha");
