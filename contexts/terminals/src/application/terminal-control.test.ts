@@ -63,3 +63,38 @@ describe("TerminalControl 只把 core 故障当成不可用", () => {
     );
   });
 });
+
+describe("TerminalControl takeover from another holder", () => {
+  // hc sizes a terminal to its last active viewer and falls back to 200x120 when none is attached:
+  // detaching the previous holder before the taker attaches walks the PTY through that fallback, so the program sees two SIGWINCHes (SIGO-355).
+  test("attaches the taker's active viewer before detaching the previous holder", async () => {
+    const log: string[] = [];
+    const core = {
+      coreId: "core-1",
+      directory: { terminals: [{ address: "t1", state: "live" }] },
+      async openActive(
+        _address: string,
+        grid: { cols: number; rows: number },
+        signal: AbortSignal,
+      ) {
+        log.push(`attach ${grid.cols}x${grid.rows}`);
+        signal.addEventListener("abort", () => log.push(`detach ${grid.cols}x${grid.rows}`));
+        return { send: () => true, closed: new Promise<undefined>(() => undefined) };
+      },
+    };
+    const sessions = { find: async () => core } as unknown as CoreSessions;
+    const control = new TerminalControl(sessions, "env-1");
+    const version = (session: string) => {
+      let event: TerminalControlEvent | undefined;
+      control.watch(REFERENCE, session, (next) => (event = next));
+      return () => ({ streamId: event!.streamId, generation: event!.generation });
+    };
+    const first = version("s1");
+    const second = version("s2");
+    await expect(control.take("s1", first(), { cols: 50, rows: 20 }, ME)).resolves.toMatchObject(
+      {},
+    );
+    await expect(control.take("s2", second(), GRID, ME)).resolves.toMatchObject({});
+    expect(log).toEqual(["attach 50x20", "attach 80x24", "detach 50x20"]);
+  });
+});

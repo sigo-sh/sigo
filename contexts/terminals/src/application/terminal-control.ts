@@ -213,7 +213,6 @@ export class TerminalControl {
     // Advance generation before crossing the async boundary to open the active stream; old streams can no longer write from this point.
     group.generation = randomUUID();
     group.lease = lease;
-    previous?.controller.abort();
     this.#publish(group);
 
     try {
@@ -234,6 +233,10 @@ export class TerminalControl {
       this.#release(group, lease);
       if (!isTerminalUnavailable(error)) throw error;
       return "unavailable";
+    } finally {
+      // Detach the previous holder's active viewer only once ours is attached (SIGO-355): core sizes the PTY to the last active
+      // viewer and falls back to 200x120 with none, so detaching first makes the program redraw at that size in between.
+      previous?.controller.abort();
     }
   }
 
