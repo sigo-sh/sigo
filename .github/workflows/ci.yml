@@ -86,6 +86,13 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
+      # Failed tests keep a trace under test-results/ (playwright.config.ts); upload it for diagnosis.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results
+          path: test-results/
+          if-no-files-found: ignore
   desktop:
     # Desktop specs are skipped by default (require SIGO_TEST_DESKTOP=1 and a graphical session);
     # run under xvfb here so desktop assertions stay green on main.
