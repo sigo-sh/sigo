@@ -19,6 +19,7 @@ import {
   botPresetIdSchema,
   botRuntimeTargetSchema,
   botStatusSchema,
+  createDefaultBotGuardrails,
   isBotUnread,
   type BotAvatar,
   type BotConversationItem,
@@ -29,6 +30,7 @@ import {
   type BotAgentDriver,
 } from "../contract.ts";
 import type { BotFileStore } from "./bot-file-store.ts";
+import { parsePersistedAutonomyLevel, parsePersistedGuardrails } from "./bot-task-store.ts";
 
 const botRowSchema = z.object({
   id: z.string(),
@@ -55,6 +57,8 @@ const botRowSchema = z.object({
   memory_updated_at: z.number().int(),
   memory_updated_by: z.enum(["user", "bot"]),
   memory_note_count: z.number().int(),
+  autonomy_level: z.string().optional(),
+  guardrails_json: z.string().optional(),
 });
 
 const itemRowSchema = z.object({
@@ -163,6 +167,9 @@ export type NewConversationItemInput =
       readonly turnId: string;
       readonly text: string;
       readonly steered?: boolean;
+      readonly replyToCardId?: string;
+      readonly replyToTaskNumber?: number;
+      readonly replyToTitle?: string;
       readonly createdAt: number;
     }
   | {
@@ -187,6 +194,14 @@ export type NewConversationItemInput =
       readonly id: string;
       readonly code: "created" | "paused" | "resumed";
       readonly text: string;
+      readonly createdAt: number;
+    }
+  | {
+      readonly kind: "decision_card";
+      readonly id: string;
+      readonly cardId: string;
+      readonly taskId?: string;
+      readonly taskNumber?: number;
       readonly createdAt: number;
     };
 
@@ -218,6 +233,8 @@ function mapBotRow(raw: unknown): BotSummary {
     memoryUpdatedAt: row.memory_updated_at,
     memoryUpdatedBy: row.memory_updated_by,
     memoryNoteCount: row.memory_note_count,
+    autonomyLevel: parsePersistedAutonomyLevel(row.autonomy_level),
+    guardrails: parsePersistedGuardrails(row.guardrails_json ?? "[]"),
   };
 }
 
@@ -307,6 +324,12 @@ export interface BotStore {
     kind: BotConversationItem["kind"],
     executor?: SqliteExecutor,
   ): BotConversationItem | undefined;
+  updateDelegatedAnswerInActivityItems(
+    botId: string,
+    delegatedAnswerId: string,
+    correctionText: string,
+    executor?: SqliteExecutor,
+  ): BotConversationItem | undefined;
 }
 
 /** Construct a `BotStore` backed by the shared `bots.sqlite` connection and `BotFileStore`. */
@@ -336,8 +359,9 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
         created_at, updated_at, last_activity_at, last_message_preview,
         last_message_seq, read_seq, needs_you_count, in_progress_count,
         paused_at, soul_updated_at, soul_updated_by,
-        memory_updated_at, memory_updated_by, memory_note_count
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, 0, 0, 0, NULL, ?, 'user', ?, 'user', ?)`,
+        memory_updated_at, memory_updated_by, memory_note_count,
+        autonomy_level, guardrails_json, next_task_number
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, 0, 0, 0, NULL, ?, 'user', ?, 'user', ?, 'routine_questions', ?, 1)`,
       input.id,
       input.environmentId,
       input.name,
@@ -354,6 +378,7 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
       input.now,
       input.now,
       input.memoryNoteCount,
+      JSON.stringify(createDefaultBotGuardrails()),
     );
     const created = getBot(input.id, ex);
     if (!created) throw new Error(`Inserted bot "${input.id}" could not be reloaded.`);
@@ -596,6 +621,47 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
     return botConversationItemSchema.parse(JSON.parse(row.payload_json));
   }
 
+  function updateDelegatedAnswerInActivityItems(
+    botId: string,
+    delegatedAnswerId: string,
+    correctionText: string,
+    executor?: SqliteExecutor,
+  ): BotConversationItem | undefined {
+    const ex = execOf(executor);
+    const rows = ex.all(
+      "SELECT seq, payload_json FROM bot_conversation_items WHERE bot_id = ? AND kind = 'activity_summary' ORDER BY seq DESC",
+      botId,
+    );
+    for (const raw of rows) {
+      const seq = Number(raw["seq"]);
+      const row = itemRowSchema.parse(raw);
+      const parsed = botConversationItemSchema.parse(JSON.parse(row.payload_json));
+      if (parsed.kind !== "activity_summary") continue;
+      let changed = false;
+      const entries = parsed.entries.map((entry) => {
+        if (entry.kind === "delegated_answer" && entry.delegatedAnswerId === delegatedAnswerId) {
+          changed = true;
+          return {
+            ...entry,
+            corrected: true,
+            correctionText,
+          };
+        }
+        return entry;
+      });
+      if (!changed) continue;
+      const updatedItem: BotConversationItem = { ...parsed, entries };
+      ex.run(
+        "UPDATE bot_conversation_items SET payload_json = ? WHERE bot_id = ? AND seq = ?",
+        JSON.stringify(updatedItem),
+        botId,
+        seq,
+      );
+      return updatedItem;
+    }
+    return undefined;
+  }
+
   const toolIdempotency: ToolIdempotencyPort = {
     get(botId: string, piToolCallId: string): ToolIdempotencyRecord | undefined {
       const raw = sqlite.get(
@@ -751,5 +817,6 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
     incrementTurnSteering,
     settleTurn,
     findItemByTurnAndKind,
+    updateDelegatedAnswerInActivityItems,
   };
 }

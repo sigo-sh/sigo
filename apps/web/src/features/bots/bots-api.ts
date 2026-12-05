@@ -1,22 +1,32 @@
 import {
+  answerDecisionCard,
+  correctDelegatedAnswer,
   createBot,
   deleteBot,
   getBot,
+  listBotInbox,
   listBots,
   markBotRead,
+  replyDecisionCard,
   saveBotDocument,
   sendBotMessage,
   streamBots,
   updateBot,
+  updateBotPolicy,
+  updateBotTask,
   type BotApiTransport,
 } from "@sigo/bots/client";
 import type {
+  BotDecisionAnswer,
   BotDocumentKind,
   BotStreamEvent,
   BotSummary,
+  BotTaskInboxEntry,
   CreateBotRequest,
   GetBotResponse,
+  UpdateBotPolicyRequest,
   UpdateBotRequest,
+  UpdateBotTaskRequest,
 } from "@sigo/bots/contract";
 import {
   applyBotConversationEvent,
@@ -44,6 +54,10 @@ export function botsListQueryKey(client: EnvironmentClient) {
 
 export function botDetailQueryKey(client: EnvironmentClient, botId: string) {
   return ["bots", "detail", environmentKey(client.target), botId] as const;
+}
+
+export function botInboxQueryKey(client: EnvironmentClient) {
+  return ["bots", "inbox", environmentKey(client.target)] as const;
 }
 
 /** Build a `BotApiTransport` over an `EnvironmentClient` (proof-free for local owner, `bots` proof via Relay). */
@@ -170,19 +184,27 @@ export function useAccountBots(environmentIds: readonly string[]) {
             revision: event.revision,
             bots: event.bots,
           });
-        } else if (event.kind === "bots_updated") {
-          queryClient.setQueryData(
-            listKey,
-            (
-              prev:
-                | { environmentId: string; revision: number; bots: readonly BotSummary[] }
-                | undefined,
-            ) => ({
-              environmentId: prev?.environmentId ?? client.target.environmentId,
-              revision: event.revision,
-              bots: event.bots,
-            }),
-          );
+          void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+        } else if (
+          event.kind === "bots_updated" ||
+          event.kind === "task_updated" ||
+          event.kind === "decision_card_updated"
+        ) {
+          if (event.kind === "bots_updated") {
+            queryClient.setQueryData(
+              listKey,
+              (
+                prev:
+                  | { environmentId: string; revision: number; bots: readonly BotSummary[] }
+                  | undefined,
+              ) => ({
+                environmentId: prev?.environmentId ?? client.target.environmentId,
+                revision: event.revision,
+                bots: event.bots,
+              }),
+            );
+          }
+          void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
         }
       });
     }
@@ -204,6 +226,128 @@ export function useAccountBots(environmentIds: readonly string[]) {
   };
 }
 
+/**
+ * Projected active BotTask Inbox rows across all visible computers (Decision 0049):
+ * `Needs you`, `In progress` (including `Waiting`), and unread `Done`, never listing child Runs.
+ */
+export function useAccountBotInbox(environmentIds: readonly string[]) {
+  const workbench = useWorkbench();
+  const clients = environmentIds.map((id) => computerClient(workbench, id));
+
+  const queries = useQueries({
+    queries: clients.map((client) => ({
+      queryKey: botInboxQueryKey(client),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        listBotInbox(createWebBotTransport(client), signal),
+      staleTime: 5_000,
+      retry: false,
+    })),
+  });
+
+  const entries: BotTaskInboxEntry[] = [];
+  for (const query of queries) {
+    if (query.data?.entries) {
+      entries.push(...query.data.entries);
+    }
+  }
+  const order = { attention: 0, active: 1, done: 2 } as const;
+  entries.sort(
+    (a, b) =>
+      order[a.inboxGroup] - order[b.inboxGroup] ||
+      b.updatedAt - a.updatedAt ||
+      b.taskNumber - a.taskNumber,
+  );
+
+  return { entries };
+}
+
+/** Mark a BotTask read or settle a Bot DecisionCard from Inbox / Queue mode across any visible computer. */
+export function useBotInboxActions() {
+  const workbench = useWorkbench();
+  const queryClient = useQueryClient();
+
+  const markTaskRead = useMutation({
+    mutationFn: ({
+      environmentId,
+      botId,
+      taskId,
+    }: {
+      environmentId: string;
+      botId: string;
+      taskId: string;
+    }) => {
+      const client = computerClient(workbench, environmentId);
+      return updateBotTask(createWebBotTransport(client), { botId, taskId, action: "mark_read" });
+    },
+    onSuccess(_res, vars) {
+      const client = computerClient(workbench, vars.environmentId);
+      void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+      void queryClient.invalidateQueries({ queryKey: botsListQueryKey(client) });
+    },
+  });
+
+  const answerCard = useMutation({
+    mutationFn: ({
+      environmentId,
+      botId,
+      cardId,
+      expectedVersion,
+      answer,
+      deviceLabel,
+    }: {
+      environmentId: string;
+      botId: string;
+      cardId: string;
+      expectedVersion: number;
+      answer: BotDecisionAnswer;
+      deviceLabel?: string | undefined;
+    }) => {
+      const client = computerClient(workbench, environmentId);
+      return answerDecisionCard(createWebBotTransport(client), {
+        botId,
+        cardId,
+        expectedVersion,
+        answer,
+        ...(deviceLabel !== undefined && { deviceLabel }),
+      });
+    },
+    onSuccess(_res, vars) {
+      const client = computerClient(workbench, vars.environmentId);
+      void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+      void queryClient.invalidateQueries({ queryKey: botsListQueryKey(client) });
+      void queryClient.invalidateQueries({ queryKey: botDetailQueryKey(client, vars.botId) });
+    },
+  });
+
+  const replyCard = useMutation({
+    mutationFn: ({
+      environmentId,
+      botId,
+      cardId,
+      text,
+    }: {
+      environmentId: string;
+      botId: string;
+      cardId: string;
+      text: string;
+    }) => {
+      const client = computerClient(workbench, environmentId);
+      return replyDecisionCard(createWebBotTransport(client), {
+        botId,
+        cardId,
+        text,
+        operationId: `queue_${crypto.randomUUID()}`,
+      });
+    },
+    onSuccess(_res, vars) {
+      const client = computerClient(workbench, vars.environmentId);
+      void queryClient.invalidateQueries({ queryKey: botDetailQueryKey(client, vars.botId) });
+    },
+  });
+
+  return { markTaskRead, answerCard, replyCard };
+}
+
 /** Create a new Bot on the target computer and update its Bots list cache immediately. */
 export function useCreateBotMutation(environmentId: string) {
   const workbench = useWorkbench();
@@ -218,6 +362,9 @@ export function useCreateBotMutation(environmentId: string) {
         bot: created.bot,
         items: created.items,
         documents: created.documents,
+        tasks: [],
+        decisionCards: [],
+        delegatedAnswers: [],
         activeTurn: null,
       };
       queryClient.setQueryData(botDetailQueryKey(client, created.bot.id), detail);
@@ -352,6 +499,124 @@ export function useBotConversation(environmentId: string, botId: string) {
     onSuccess() {
       queryClient.removeQueries({ queryKey: detailKey });
       void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+    },
+  });
+
+  const answerDecisionMutation = useMutation({
+    mutationFn: (input: {
+      readonly cardId: string;
+      readonly expectedVersion: number;
+      readonly answer: BotDecisionAnswer;
+      readonly deviceLabel?: string | undefined;
+    }) =>
+      answerDecisionCard(transport, {
+        botId,
+        cardId: input.cardId,
+        expectedVersion: input.expectedVersion,
+        answer: input.answer,
+        ...(input.deviceLabel !== undefined && { deviceLabel: input.deviceLabel }),
+      }),
+    onSuccess(response) {
+      if (response.ok) {
+        setStreamRecord((prev) => {
+          const base =
+            prev?.key === currentKey ? prev.state : initialBotConversationViewState(query.data);
+          const cards = base.decisionCards.some((c) => c.id === response.card.id)
+            ? base.decisionCards.map((c) => (c.id === response.card.id ? response.card : c))
+            : [...base.decisionCards, response.card];
+          const tasks = response.task
+            ? base.tasks.map((t) => (t.id === response.task?.id ? response.task : t))
+            : base.tasks;
+          return {
+            key: currentKey,
+            state: { ...base, bot: response.bot, decisionCards: cards, tasks },
+          };
+        });
+      } else if (response.card) {
+        const latestCard = response.card;
+        setStreamRecord((prev) => {
+          const base =
+            prev?.key === currentKey ? prev.state : initialBotConversationViewState(query.data);
+          const cards = base.decisionCards.map((c) => (c.id === latestCard.id ? latestCard : c));
+          return { key: currentKey, state: { ...base, decisionCards: cards } };
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+    },
+  });
+
+  const replyDecisionMutation = useMutation({
+    mutationFn: (input: { readonly cardId: string; readonly text: string }) =>
+      replyDecisionCard(transport, {
+        botId,
+        cardId: input.cardId,
+        text: input.text,
+        operationId: `web_reply_${crypto.randomUUID()}`,
+      }),
+    onSuccess(response) {
+      setStreamRecord((prev) => {
+        const base =
+          prev?.key === currentKey ? prev.state : initialBotConversationViewState(query.data);
+        const alreadyHas = base.items.some((item) => item.seq === response.userItem.seq);
+        return {
+          key: currentKey,
+          state: {
+            ...base,
+            bot: response.bot,
+            items: alreadyHas ? base.items : [...base.items, response.userItem],
+          },
+        };
+      });
+    },
+  });
+
+  const correctDelegatedMutation = useMutation({
+    mutationFn: (input: { readonly delegatedAnswerId: string; readonly correction: string }) =>
+      correctDelegatedAnswer(transport, {
+        botId,
+        delegatedAnswerId: input.delegatedAnswerId,
+        correction: input.correction,
+      }),
+    onSuccess(response) {
+      setStreamRecord((prev) => {
+        const base =
+          prev?.key === currentKey ? prev.state : initialBotConversationViewState(query.data);
+        const delegatedAnswers = base.delegatedAnswers.map((d) =>
+          d.id === response.delegatedAnswer.id ? response.delegatedAnswer : d,
+        );
+        return { key: currentKey, state: { ...base, bot: response.bot, delegatedAnswers } };
+      });
+      void queryClient.invalidateQueries({ queryKey: detailKey });
+    },
+  });
+
+  const updateTaskMutation = useMutation({
+    mutationFn: (request: Omit<UpdateBotTaskRequest, "botId">) =>
+      updateBotTask(transport, { botId, ...request }),
+    onSuccess(response) {
+      setStreamRecord((prev) => {
+        const base =
+          prev?.key === currentKey ? prev.state : initialBotConversationViewState(query.data);
+        const tasks = base.tasks.map((t) => (t.id === response.task.id ? response.task : t));
+        return { key: currentKey, state: { ...base, bot: response.bot, tasks } };
+      });
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+    },
+  });
+
+  const updatePolicyMutation = useMutation({
+    mutationFn: (request: Omit<UpdateBotPolicyRequest, "botId">) =>
+      updateBotPolicy(transport, { botId, ...request }),
+    onSuccess(response) {
+      setStreamRecord((prev) =>
+        prev?.key === currentKey
+          ? { key: currentKey, state: { ...prev.state, bot: response.bot } }
+          : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: listKey });
     },
   });
 
@@ -364,5 +629,10 @@ export function useBotConversation(environmentId: string, botId: string) {
     updateBot: updateBotMutation,
     saveDocument: saveDocumentMutation,
     deleteBot: deleteBotMutation,
+    answerDecision: answerDecisionMutation,
+    replyDecision: replyDecisionMutation,
+    correctDelegated: correctDelegatedMutation,
+    updateTask: updateTaskMutation,
+    updatePolicy: updatePolicyMutation,
   };
 }

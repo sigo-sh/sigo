@@ -1,6 +1,32 @@
 import { z } from "zod";
 
 import { BOT_PRESET_IDS, type BotAvatar, type BotAvatarTone, type BotPresetId } from "./presets.ts";
+import {
+  botAutonomyLevelSchema,
+  botDecisionCardViewSchema,
+  botDelegatedAnswerSchema,
+  botGuardrailRuleSchema,
+  botTaskCriterionSchema,
+  botTaskInboxEntrySchema,
+  botTaskSchema,
+  botTaskStatusSchema,
+  botTerminalRefSchema,
+  deliveryDecisionAnswerSchema,
+  errorDecisionAnswerSchema,
+  guardrailDecisionAnswerSchema,
+  questionDecisionAnswerSchema,
+  settingDecisionAnswerSchema,
+  type BotAutonomyLevel,
+  type BotDecisionAnswer,
+  type BotDecisionCardView,
+  type BotDelegatedAnswer,
+  type BotGuardrailRule,
+  type BotTask,
+  type BotTaskCriterion,
+  type BotTaskInboxEntry,
+  type BotTaskStatus,
+  type BotTerminalRef,
+} from "./tasks.ts";
 
 /** Migration namespace for the `@sigo/bots` bounded context (ADR-0031). */
 export const BOTS_NAMESPACE = "bots" as const;
@@ -20,6 +46,14 @@ export const BOT_API_PATHS: {
   readonly getDocument: "/api/bots/documents/get";
   readonly saveDocument: "/api/bots/documents/save";
   readonly delete: "/api/bots/delete";
+  readonly listTasks: "/api/bots/tasks";
+  readonly createTask: "/api/bots/tasks/create";
+  readonly updateTask: "/api/bots/tasks/update";
+  readonly answerDecision: "/api/bots/decisions/answer";
+  readonly replyDecision: "/api/bots/decisions/reply";
+  readonly correctDelegated: "/api/bots/delegated/correct";
+  readonly updatePolicy: "/api/bots/policy/update";
+  readonly inbox: "/api/bots/inbox";
 } = {
   list: "/api/bots",
   create: "/api/bots/create",
@@ -31,6 +65,14 @@ export const BOT_API_PATHS: {
   getDocument: "/api/bots/documents/get",
   saveDocument: "/api/bots/documents/save",
   delete: "/api/bots/delete",
+  listTasks: "/api/bots/tasks",
+  createTask: "/api/bots/tasks/create",
+  updateTask: "/api/bots/tasks/update",
+  answerDecision: "/api/bots/decisions/answer",
+  replyDecision: "/api/bots/decisions/reply",
+  correctDelegated: "/api/bots/delegated/correct",
+  updatePolicy: "/api/bots/policy/update",
+  inbox: "/api/bots/inbox",
 };
 
 export const BOT_RUNTIME_TARGETS = ["local", "cloud"] as const;
@@ -93,6 +135,8 @@ export interface BotSummary {
   readonly memoryUpdatedAt: number;
   readonly memoryUpdatedBy: "user" | "bot";
   readonly memoryNoteCount: number;
+  readonly autonomyLevel: BotAutonomyLevel;
+  readonly guardrails: readonly BotGuardrailRule[];
 }
 
 export const botSummarySchema: z.ZodType<BotSummary> = z.object({
@@ -120,6 +164,8 @@ export const botSummarySchema: z.ZodType<BotSummary> = z.object({
   memoryUpdatedAt: z.number().int(),
   memoryUpdatedBy: z.enum(["user", "bot"]),
   memoryNoteCount: z.number().int().nonnegative(),
+  autonomyLevel: botAutonomyLevelSchema,
+  guardrails: z.array(botGuardrailRuleSchema),
 });
 
 /** Individual entry inside a collapsed `"Worked for ..."` activity summary line. */
@@ -142,6 +188,28 @@ export type BotActivityEntry =
       readonly kind: "turn_steered";
       readonly id: string;
       readonly summary: string;
+      readonly createdAt: number;
+    }
+  | {
+      readonly kind: "delegated_answer";
+      readonly id: string;
+      readonly delegatedAnswerId: string;
+      readonly taskId: string;
+      readonly taskNumber: number;
+      readonly question: string;
+      readonly answer: string;
+      readonly policyReason: string;
+      readonly corrected?: boolean | undefined;
+      readonly correctionText?: string | undefined;
+      readonly createdAt: number;
+    }
+  | {
+      readonly kind: "task_event";
+      readonly id: string;
+      readonly taskId: string;
+      readonly taskNumber: number;
+      readonly summary: string;
+      readonly terminalRef?: BotTerminalRef | undefined;
       readonly createdAt: number;
     };
 
@@ -166,6 +234,28 @@ export const botActivityEntrySchema: z.ZodType<BotActivityEntry> = z.discriminat
     summary: z.string().min(1).max(400),
     createdAt: z.number().int(),
   }),
+  z.object({
+    kind: z.literal("delegated_answer"),
+    id: z.string().min(1).max(128),
+    delegatedAnswerId: z.string().min(1).max(128),
+    taskId: z.string().min(1).max(128),
+    taskNumber: z.number().int().positive(),
+    question: z.string().min(1).max(2000),
+    answer: z.string().min(1).max(2000),
+    policyReason: z.string().min(1).max(400),
+    corrected: z.boolean().optional(),
+    correctionText: z.string().max(2000).optional(),
+    createdAt: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal("task_event"),
+    id: z.string().min(1).max(128),
+    taskId: z.string().min(1).max(128),
+    taskNumber: z.number().int().positive(),
+    summary: z.string().min(1).max(400),
+    terminalRef: botTerminalRefSchema.optional(),
+    createdAt: z.number().int(),
+  }),
 ]);
 
 /** Normalized item in a Bot's single continuous BotConversation (persisted in `bot_conversation_items`). */
@@ -178,6 +268,9 @@ export type BotConversationItem =
       readonly turnId: string;
       readonly text: string;
       readonly steered?: boolean | undefined;
+      readonly replyToCardId?: string | undefined;
+      readonly replyToTaskNumber?: number | undefined;
+      readonly replyToTitle?: string | undefined;
       readonly createdAt: number;
     }
   | {
@@ -209,6 +302,16 @@ export type BotConversationItem =
       readonly code: "created" | "paused" | "resumed";
       readonly text: string;
       readonly createdAt: number;
+    }
+  | {
+      readonly kind: "decision_card";
+      readonly id: string;
+      readonly botId: string;
+      readonly seq: number;
+      readonly cardId: string;
+      readonly taskId?: string | undefined;
+      readonly taskNumber?: number | undefined;
+      readonly createdAt: number;
     };
 
 export const botConversationItemSchema: z.ZodType<BotConversationItem> = z.discriminatedUnion(
@@ -222,6 +325,9 @@ export const botConversationItemSchema: z.ZodType<BotConversationItem> = z.discr
       turnId: z.string().min(1).max(128),
       text: z.string(),
       steered: z.boolean().optional(),
+      replyToCardId: z.string().min(1).max(128).optional(),
+      replyToTaskNumber: z.number().int().positive().optional(),
+      replyToTitle: z.string().max(200).optional(),
       createdAt: z.number().int(),
     }),
     z.object({
@@ -252,6 +358,16 @@ export const botConversationItemSchema: z.ZodType<BotConversationItem> = z.discr
       seq: z.number().int().positive(),
       code: z.enum(["created", "paused", "resumed"]),
       text: z.string().min(1).max(400),
+      createdAt: z.number().int(),
+    }),
+    z.object({
+      kind: z.literal("decision_card"),
+      id: z.string().min(1).max(128),
+      botId: botIdSchema,
+      seq: z.number().int().positive(),
+      cardId: z.string().min(1).max(128),
+      taskId: z.string().min(1).max(128).optional(),
+      taskNumber: z.number().int().positive().optional(),
       createdAt: z.number().int(),
     }),
   ],
@@ -357,6 +473,9 @@ export interface GetBotResponse {
   readonly bot: BotSummary;
   readonly items: readonly BotConversationItem[];
   readonly documents: readonly BotDocument[];
+  readonly tasks: readonly BotTask[];
+  readonly decisionCards: readonly BotDecisionCardView[];
+  readonly delegatedAnswers: readonly BotDelegatedAnswer[];
   readonly activeTurn: ActiveBotTurn | null;
 }
 
@@ -364,6 +483,9 @@ export const getBotResponseSchema: z.ZodType<GetBotResponse> = z.object({
   bot: botSummarySchema,
   items: z.array(botConversationItemSchema),
   documents: z.array(botDocumentSchema),
+  tasks: z.array(botTaskSchema),
+  decisionCards: z.array(botDecisionCardViewSchema),
+  delegatedAnswers: z.array(botDelegatedAnswerSchema),
   activeTurn: activeBotTurnSchema.nullable(),
 });
 
@@ -489,6 +611,222 @@ export const deleteBotResponseSchema: z.ZodType<DeleteBotResponse> = z.object({
   botId: botIdSchema,
 });
 
+// ---- Tasks, DecisionCards, DelegatedAnswers, Policy, and Bot Inbox Wire Schemas ----
+
+export interface ListBotTasksRequest {
+  readonly botId: string;
+}
+
+export const listBotTasksRequestSchema: z.ZodType<ListBotTasksRequest> = z.object({
+  botId: botIdSchema,
+});
+
+export interface ListBotTasksResponse {
+  readonly tasks: readonly BotTask[];
+  readonly decisionCards: readonly BotDecisionCardView[];
+  readonly delegatedAnswers: readonly BotDelegatedAnswer[];
+}
+
+export const listBotTasksResponseSchema: z.ZodType<ListBotTasksResponse> = z.object({
+  tasks: z.array(botTaskSchema),
+  decisionCards: z.array(botDecisionCardViewSchema),
+  delegatedAnswers: z.array(botDelegatedAnswerSchema),
+});
+
+export interface CreateBotTaskRequest {
+  readonly botId: string;
+  readonly title: string;
+  readonly source?: string | undefined;
+  readonly acceptanceCriteria?: readonly string[] | undefined;
+  readonly startSession?: boolean | undefined;
+  readonly command?: string | undefined;
+  readonly cwd?: string | undefined;
+}
+
+export const createBotTaskRequestSchema: z.ZodType<CreateBotTaskRequest> = z.object({
+  botId: botIdSchema,
+  title: z.string().trim().min(1).max(200),
+  source: z.string().trim().min(1).max(80).optional(),
+  acceptanceCriteria: z.array(z.string().trim().min(1).max(400)).max(20).optional(),
+  startSession: z.boolean().optional(),
+  command: z.string().trim().min(1).max(1000).optional(),
+  cwd: z.string().trim().min(1).max(4096).optional(),
+});
+
+export interface CreateBotTaskResponse {
+  readonly bot: BotSummary;
+  readonly task: BotTask;
+}
+
+export const createBotTaskResponseSchema: z.ZodType<CreateBotTaskResponse> = z.object({
+  bot: botSummarySchema,
+  task: botTaskSchema,
+});
+
+export interface UpdateBotTaskRequest {
+  readonly botId: string;
+  readonly taskId: string;
+  readonly action: "mark_read" | "cancel" | "set_status";
+  readonly status?: BotTaskStatus | undefined;
+  readonly criteria?: readonly BotTaskCriterion[] | undefined;
+}
+
+export const updateBotTaskRequestSchema: z.ZodType<UpdateBotTaskRequest> = z.object({
+  botId: botIdSchema,
+  taskId: z.string().min(1).max(128),
+  action: z.enum(["mark_read", "cancel", "set_status"]),
+  status: botTaskStatusSchema.optional(),
+  criteria: z.array(botTaskCriterionSchema).max(20).optional(),
+});
+
+export interface UpdateBotTaskResponse {
+  readonly bot: BotSummary;
+  readonly task: BotTask;
+}
+
+export const updateBotTaskResponseSchema: z.ZodType<UpdateBotTaskResponse> = z.object({
+  bot: botSummarySchema,
+  task: botTaskSchema,
+});
+
+const botDecisionAnswerSchema: z.ZodType<BotDecisionAnswer> = z.union([
+  questionDecisionAnswerSchema,
+  guardrailDecisionAnswerSchema,
+  errorDecisionAnswerSchema,
+  deliveryDecisionAnswerSchema,
+  settingDecisionAnswerSchema,
+]);
+
+export interface AnswerDecisionCardRequest {
+  readonly botId: string;
+  readonly cardId: string;
+  readonly expectedVersion: number;
+  readonly answer: BotDecisionAnswer;
+  readonly deviceLabel?: string | undefined;
+}
+
+export const answerDecisionCardRequestSchema: z.ZodType<AnswerDecisionCardRequest> = z.object({
+  botId: botIdSchema,
+  cardId: z.string().min(1).max(128),
+  expectedVersion: z.number().int().positive(),
+  answer: botDecisionAnswerSchema,
+  deviceLabel: z.string().trim().min(1).max(120).optional(),
+});
+
+export type AnswerDecisionCardResponse =
+  | {
+      readonly ok: true;
+      readonly card: BotDecisionCardView;
+      readonly bot: BotSummary;
+      readonly task?: BotTask | undefined;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict" | "already_settled" | "expired" | "invalid_answer" | "not_found";
+      readonly detail?: string | undefined;
+      readonly card?: BotDecisionCardView | undefined;
+    };
+
+export const answerDecisionCardResponseSchema: z.ZodType<AnswerDecisionCardResponse> =
+  z.discriminatedUnion("ok", [
+    z.object({
+      ok: z.literal(true),
+      card: botDecisionCardViewSchema,
+      bot: botSummarySchema,
+      task: botTaskSchema.optional(),
+    }),
+    z.object({
+      ok: z.literal(false),
+      reason: z.enum(["conflict", "already_settled", "expired", "invalid_answer", "not_found"]),
+      detail: z.string().optional(),
+      card: botDecisionCardViewSchema.optional(),
+    }),
+  ]);
+
+export interface ReplyDecisionCardRequest {
+  readonly botId: string;
+  readonly cardId: string;
+  readonly text: string;
+  readonly operationId: string;
+}
+
+export const replyDecisionCardRequestSchema: z.ZodType<ReplyDecisionCardRequest> = z.object({
+  botId: botIdSchema,
+  cardId: z.string().min(1).max(128),
+  text: z.string().trim().min(1).max(32_000),
+  operationId: z.string().min(1).max(128),
+});
+
+export interface ReplyDecisionCardResponse {
+  readonly bot: BotSummary;
+  readonly userItem: BotConversationItem;
+  readonly routedToTerminal: boolean;
+}
+
+export const replyDecisionCardResponseSchema: z.ZodType<ReplyDecisionCardResponse> = z.object({
+  bot: botSummarySchema,
+  userItem: botConversationItemSchema,
+  routedToTerminal: z.boolean(),
+});
+
+export interface CorrectDelegatedAnswerRequest {
+  readonly botId: string;
+  readonly delegatedAnswerId: string;
+  readonly correction: string;
+}
+
+export const correctDelegatedAnswerRequestSchema: z.ZodType<CorrectDelegatedAnswerRequest> =
+  z.object({
+    botId: botIdSchema,
+    delegatedAnswerId: z.string().min(1).max(128),
+    correction: z.string().trim().min(1).max(4000),
+  });
+
+export interface CorrectDelegatedAnswerResponse {
+  readonly bot: BotSummary;
+  readonly delegatedAnswer: BotDelegatedAnswer;
+  readonly routedToTerminal: boolean;
+}
+
+export const correctDelegatedAnswerResponseSchema: z.ZodType<CorrectDelegatedAnswerResponse> =
+  z.object({
+    bot: botSummarySchema,
+    delegatedAnswer: botDelegatedAnswerSchema,
+    routedToTerminal: z.boolean(),
+  });
+
+export interface UpdateBotPolicyRequest {
+  readonly botId: string;
+  readonly autonomyLevel?: BotAutonomyLevel | undefined;
+  readonly guardrails?: readonly BotGuardrailRule[] | undefined;
+}
+
+export const updateBotPolicyRequestSchema: z.ZodType<UpdateBotPolicyRequest> = z.object({
+  botId: botIdSchema,
+  autonomyLevel: botAutonomyLevelSchema.optional(),
+  guardrails: z.array(botGuardrailRuleSchema).max(32).optional(),
+});
+
+export interface UpdateBotPolicyResponse {
+  readonly bot: BotSummary;
+}
+
+export const updateBotPolicyResponseSchema: z.ZodType<UpdateBotPolicyResponse> = z.object({
+  bot: botSummarySchema,
+});
+
+export interface BotInboxResponse {
+  readonly environmentId: string;
+  readonly revision: number;
+  readonly entries: readonly BotTaskInboxEntry[];
+}
+
+export const botInboxResponseSchema: z.ZodType<BotInboxResponse> = z.object({
+  environmentId: z.string().min(1).max(128),
+  revision: z.number().int().nonnegative(),
+  entries: z.array(botTaskInboxEntrySchema),
+});
+
 export interface BotStreamRequest {
   readonly botId?: string | undefined;
 }
@@ -537,6 +875,28 @@ export type BotStreamEvent =
       readonly revision: number;
       readonly botId: string;
       readonly documents: readonly BotDocument[];
+      readonly bot: BotSummary;
+    }
+  | {
+      readonly kind: "task_updated";
+      readonly revision: number;
+      readonly botId: string;
+      readonly task: BotTask;
+      readonly bot: BotSummary;
+    }
+  | {
+      readonly kind: "decision_card_updated";
+      readonly revision: number;
+      readonly botId: string;
+      readonly card: BotDecisionCardView;
+      readonly bot: BotSummary;
+    }
+  | {
+      readonly kind: "delegated_answer_updated";
+      readonly revision: number;
+      readonly botId: string;
+      readonly delegatedAnswer: BotDelegatedAnswer;
+      readonly updatedItem?: BotConversationItem | undefined;
       readonly bot: BotSummary;
     }
   | {
@@ -589,6 +949,28 @@ export const botStreamEventSchema: z.ZodType<BotStreamEvent> = z.discriminatedUn
     revision: z.number().int().nonnegative(),
     botId: botIdSchema,
     documents: z.array(botDocumentSchema),
+    bot: botSummarySchema,
+  }),
+  z.object({
+    kind: z.literal("task_updated"),
+    revision: z.number().int().nonnegative(),
+    botId: botIdSchema,
+    task: botTaskSchema,
+    bot: botSummarySchema,
+  }),
+  z.object({
+    kind: z.literal("decision_card_updated"),
+    revision: z.number().int().nonnegative(),
+    botId: botIdSchema,
+    card: botDecisionCardViewSchema,
+    bot: botSummarySchema,
+  }),
+  z.object({
+    kind: z.literal("delegated_answer_updated"),
+    revision: z.number().int().nonnegative(),
+    botId: botIdSchema,
+    delegatedAnswer: botDelegatedAnswerSchema,
+    updatedItem: botConversationItemSchema.optional(),
     bot: botSummarySchema,
   }),
   z.object({

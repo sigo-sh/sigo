@@ -1,17 +1,149 @@
-import type { BotConversationItem, BotDocumentKind } from "@sigo/bots/contract";
+import {
+  formatBotRelativeTime,
+  type BotAutonomyLevel,
+  type BotConversationItem,
+  type BotDecisionAnswer,
+  type BotDecisionCardView,
+  type BotDocumentKind,
+  type BotTerminalRef,
+} from "@sigo/bots/contract";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BookMarked, ChevronRight, PanelRight, Pause, Wrench } from "lucide-react";
+import {
+  BookMarked,
+  CheckCircle2,
+  ChevronRight,
+  MessageSquareReply,
+  PanelRight,
+  Pause,
+  Reply,
+  Terminal,
+  Wrench,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { BotAvatar, Button, cn, MessageComposer, Skeleton, toast } from "../../ui/index.ts";
+import {
+  BotAvatar,
+  BotDecisionCard,
+  Button,
+  cn,
+  MessageComposer,
+  Skeleton,
+  toast,
+} from "../../ui/index.ts";
+import { terminalLink } from "../terminals/terminal-links.ts";
+import { useNow } from "../workbench/use-now.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { BotHomePanel } from "./bot-home-panel.tsx";
 import { useBotConversation } from "./bots-api.ts";
 
+function DelegatedAnswerEntryRow({
+  entry,
+  correcting,
+  onCorrect,
+}: {
+  entry: Extract<BotConversationItem, { kind: "activity_summary" }>["entries"][number] & {
+    kind: "delegated_answer";
+  };
+  correcting: boolean;
+  onCorrect: (delegatedAnswerId: string, correction: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  function submit() {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    onCorrect(entry.delegatedAnswerId, trimmed);
+    setDraft("");
+    setEditing(false);
+  }
+
+  return (
+    <div
+      data-slot="activity-delegated_answer"
+      data-delegated-id={entry.delegatedAnswerId}
+      className="flex flex-col gap-1.5"
+    >
+      <div className="flex items-start gap-2">
+        <MessageSquareReply
+          aria-hidden="true"
+          className="mt-0.5 size-3.5 flex-none text-status-attention"
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-caption text-fg-subtle">#{entry.taskNumber}</span>
+            <span className="min-w-0 flex-1 text-fg">
+              Answered automatically: <span className="font-medium">{entry.answer}</span>
+            </span>
+            <button
+              type="button"
+              data-slot="delegated-correct-button"
+              disabled={correcting}
+              onClick={() => setEditing((open) => !open)}
+              className="flex-none cursor-pointer rounded-capsule border-0 bg-surface-popover px-2.5 py-0.5 text-caption font-medium text-accent ring-1 ring-line-hair transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus"
+            >
+              Correct
+            </button>
+          </div>
+          <span className="text-caption text-fg-subtle">{entry.question}</span>
+          {entry.corrected && entry.correctionText && (
+            <span
+              data-slot="delegated-correction-receipt"
+              className="inline-flex items-center gap-1 text-caption text-status-done"
+            >
+              <CheckCircle2 aria-hidden="true" className="size-3 flex-none" />
+              <span>Corrected: {entry.correctionText}</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {editing && (
+        <div data-slot="delegated-correction-form" className="ml-5.5 flex items-center gap-1.5">
+          <input
+            type="text"
+            autoFocus
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                submit();
+              } else if (event.key === "Escape") {
+                setEditing(false);
+                setDraft("");
+              }
+            }}
+            aria-label="Correction override"
+            placeholder="Send the right instruction to this task…"
+            className="h-7 min-w-0 flex-1 rounded-capsule border-0 bg-surface-popover px-3 text-body-sm text-fg ring-1 ring-line-hair outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+          />
+          <Button
+            type="button"
+            size="small"
+            variant="primary"
+            disabled={!draft.trim()}
+            onClick={submit}
+          >
+            Send override
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ActivitySummaryRow({
   item,
+  correcting,
+  onCorrectDelegated,
+  onOpenTerminal,
 }: {
   item: Extract<BotConversationItem, { kind: "activity_summary" }>;
+  correcting: boolean;
+  onCorrectDelegated: (delegatedAnswerId: string, correction: string) => void;
+  onOpenTerminal: (terminal: BotTerminalRef) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -32,27 +164,71 @@ function ActivitySummaryRow({
       {expanded && (
         <div
           data-slot="bot-activity-details"
-          className="flex w-full flex-col gap-1.5 rounded-card bg-fill-regular px-3.5 py-2.5 text-body-sm text-fg-muted"
+          className="flex w-full flex-col gap-2 rounded-card bg-fill-regular px-3.5 py-2.5 text-body-sm text-fg-muted"
         >
-          {item.entries.map((entry) => (
-            <div
-              key={entry.id}
-              data-slot={`activity-${entry.kind}`}
-              className="flex items-start gap-2"
-            >
-              {entry.kind === "memory_receipt" ? (
-                <BookMarked aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-accent" />
-              ) : (
-                <Wrench aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-fg-subtle" />
-              )}
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-fg">{entry.summary}</span>
-                {entry.kind === "memory_receipt" && (
-                  <span className="font-mono text-caption text-fg-subtle">{entry.addedLine}</span>
+          {item.entries.map((entry) => {
+            if (entry.kind === "delegated_answer") {
+              return (
+                <DelegatedAnswerEntryRow
+                  key={entry.id}
+                  entry={entry}
+                  correcting={correcting}
+                  onCorrect={onCorrectDelegated}
+                />
+              );
+            }
+            if (entry.kind === "task_event") {
+              return (
+                <div
+                  key={entry.id}
+                  data-slot="activity-task_event"
+                  className="flex items-start gap-2"
+                >
+                  <Terminal
+                    aria-hidden="true"
+                    className="mt-0.5 size-3.5 flex-none text-fg-subtle"
+                  />
+                  <span className="min-w-0 flex-1 text-fg">
+                    <span className="mr-1.5 font-mono text-caption text-fg-subtle">
+                      #{entry.taskNumber}
+                    </span>
+                    {entry.summary}
+                  </span>
+                  {entry.terminalRef && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenTerminal(entry.terminalRef!)}
+                      className="flex-none cursor-pointer rounded-capsule border-0 bg-transparent px-1.5 text-caption font-medium text-accent hover:bg-fill-hover"
+                    >
+                      Open terminal
+                    </button>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <div
+                key={entry.id}
+                data-slot={`activity-${entry.kind}`}
+                className="flex items-start gap-2"
+              >
+                {entry.kind === "memory_receipt" ? (
+                  <BookMarked
+                    aria-hidden="true"
+                    className="mt-0.5 size-3.5 flex-none text-accent"
+                  />
+                ) : (
+                  <Wrench aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-fg-subtle" />
                 )}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-fg">{entry.summary}</span>
+                  {entry.kind === "memory_receipt" && (
+                    <span className="font-mono text-caption text-fg-subtle">{entry.addedLine}</span>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -75,12 +251,27 @@ export function BotChatView({
 }) {
   const navigate = useNavigate();
   const [homeOpen, setHomeOpen] = useState(false);
+  const [replyingToCard, setReplyingToCard] = useState<BotDecisionCardView | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const now = useNow();
 
-  const { view, isLoading, isError, sendMessage, markRead, updateBot, saveDocument, deleteBot } =
-    useBotConversation(environmentId, botId);
+  const {
+    view,
+    isLoading,
+    isError,
+    sendMessage,
+    markRead,
+    updateBot,
+    saveDocument,
+    deleteBot,
+    answerDecision,
+    replyDecision,
+    correctDelegated,
+    updatePolicy,
+  } = useBotConversation(environmentId, botId);
 
-  const { bot, items, documents, activeTurn, deleted } = view;
+  const { bot, items, documents, tasks, decisionCards, activeTurn, deleted } = view;
+  const cardsById = new Map(decisionCards.map((card) => [card.id, card]));
 
   // Sync multi-device read boundary automatically while viewing this conversation.
   const lastMarkedRef = useRef<{ botId: string; seq: number }>({ botId: "", seq: 0 });
@@ -138,12 +329,106 @@ export function BotChatView({
   const isPaused = bot.status === "paused";
   const pillNote = isPaused ? "Paused" : bot.runtime === "cloud" ? "Cloud environment" : "Local";
 
+  function handleOpenTerminal(terminal: BotTerminalRef) {
+    void navigate(
+      terminalLink({
+        environmentId: terminal.environmentId,
+        coreId: terminal.coreId,
+        address: terminal.address,
+      }),
+    );
+  }
+
   function handleSend(text: string) {
+    if (replyingToCard) {
+      const targetCard = replyingToCard;
+      setReplyingToCard(null);
+      replyDecision.mutate(
+        { cardId: targetCard.id, text },
+        {
+          onError() {
+            toast.error("Could not send reply. Please try again.");
+          },
+        },
+      );
+      return;
+    }
     sendMessage.mutate(text, {
       onError() {
         toast.error("Could not send message. Please try again.");
       },
     });
+  }
+
+  function handleAnswerCard(card: BotDecisionCardView, answer: BotDecisionAnswer) {
+    answerDecision.mutate(
+      {
+        cardId: card.id,
+        expectedVersion: card.version,
+        answer,
+        deviceLabel: "This computer",
+      },
+      {
+        onSuccess(res) {
+          if (!res.ok) {
+            if (res.reason === "expired") {
+              toast.error("This request has expired.");
+            } else if (res.reason === "already_settled" || res.reason === "conflict") {
+              toast.info(
+                res.card?.answeredBy
+                  ? `Already handled on ${res.card.answeredBy}.`
+                  : "Already handled on another device.",
+              );
+            } else {
+              toast.error("Could not submit decision.");
+            }
+          }
+        },
+        onError() {
+          toast.error("Could not submit decision. Please try again.");
+        },
+      },
+    );
+  }
+
+  function handleCorrectDelegated(delegatedAnswerId: string, correction: string) {
+    correctDelegated.mutate(
+      { delegatedAnswerId, correction },
+      {
+        onSuccess() {
+          toast.success("Sent correction override.");
+        },
+        onError() {
+          toast.error("Could not send correction override.");
+        },
+      },
+    );
+  }
+
+  function handleUpdateAutonomy(autonomyLevel: BotAutonomyLevel) {
+    updatePolicy.mutate(
+      { autonomyLevel },
+      {
+        onSuccess() {
+          toast.success("Updated autonomy level.");
+        },
+        onError() {
+          toast.error("Could not update autonomy level.");
+        },
+      },
+    );
+  }
+
+  function handleSelectTask(taskId: string) {
+    const container = scrollRef.current;
+    if (!container) return;
+    const cards = container.querySelectorAll<HTMLElement>(
+      `[data-slot="bot-decision-card"][data-task-id="${CSS.escape(taskId)}"]`,
+    );
+    const target = cards[cards.length - 1];
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
 
   async function handleSaveDocument(kind: BotDocumentKind, content: string) {
@@ -177,6 +462,21 @@ export function BotChatView({
         toast.error("Could not delete Bot.");
       },
     });
+  }
+
+  function terminalRefForCard(card: BotDecisionCardView): BotTerminalRef | undefined {
+    if (
+      card.kind === "question" ||
+      card.kind === "guardrail" ||
+      card.kind === "error" ||
+      card.kind === "delivery"
+    ) {
+      if (card.payload.terminalRef) return card.payload.terminalRef;
+    }
+    if (card.taskId) {
+      return tasks.find((t) => t.id === card.taskId)?.activeTerminal;
+    }
+    return undefined;
   }
 
   return (
@@ -240,20 +540,57 @@ export function BotChatView({
                   </div>
                 );
               }
+              if (item.kind === "decision_card") {
+                const card = cardsById.get(item.cardId);
+                if (!card) return null;
+                const terminal = terminalRefForCard(card);
+                const relTime = formatBotRelativeTime(card.settledAt ?? card.createdAt, now);
+                return (
+                  <BotDecisionCard
+                    key={item.id}
+                    card={card}
+                    currentDeviceLabel="This computer"
+                    timeLabel={card.status === "pending" ? `waiting ${relTime}` : relTime}
+                    pending={answerDecision.isPending}
+                    onAnswer={(answer) => handleAnswerCard(card, answer)}
+                    onStartReply={() => setReplyingToCard(card)}
+                    onReply={(text) => replyDecision.mutate({ cardId: card.id, text })}
+                    {...(terminal && { onOpenTerminal: () => handleOpenTerminal(terminal) })}
+                  />
+                );
+              }
               if (item.kind === "user_message") {
                 return (
                   <div
                     key={item.id}
                     data-slot="bot-user-message"
                     data-steered={item.steered ? "true" : undefined}
-                    className="max-w-[78%] self-end rounded-bubble bg-fill-regular px-4 py-2 text-body-lg whitespace-pre-wrap text-fg"
+                    data-reply-card={item.replyToCardId}
+                    className="flex max-w-[78%] flex-col gap-1 self-end rounded-bubble bg-fill-regular px-4 py-2 text-body-lg whitespace-pre-wrap text-fg"
                   >
-                    {item.text}
+                    {item.replyToCardId && (
+                      <span className="inline-flex items-center gap-1 text-caption text-fg-subtle">
+                        <Reply aria-hidden="true" className="size-3 flex-none" />
+                        <span>
+                          {item.replyToTaskNumber ? `#${item.replyToTaskNumber} ` : ""}
+                          {item.replyToTitle ?? "Quoted decision"}
+                        </span>
+                      </span>
+                    )}
+                    <span>{item.text}</span>
                   </div>
                 );
               }
               if (item.kind === "activity_summary") {
-                return <ActivitySummaryRow key={item.id} item={item} />;
+                return (
+                  <ActivitySummaryRow
+                    key={item.id}
+                    item={item}
+                    correcting={correctDelegated.isPending}
+                    onCorrectDelegated={handleCorrectDelegated}
+                    onOpenTerminal={handleOpenTerminal}
+                  />
+                );
               }
               return (
                 <p
@@ -286,7 +623,29 @@ export function BotChatView({
         </div>
 
         {/* Bottom composer or paused notice */}
-        <div className="mx-auto flex w-full max-w-170 flex-none flex-col gap-2.5 px-8 pt-2 pb-5">
+        <div className="mx-auto flex w-full max-w-170 flex-none flex-col gap-2 px-8 pt-2 pb-5">
+          {replyingToCard && !isPaused && (
+            <div
+              data-slot="bot-reply-quote-bar"
+              className="flex items-center gap-2 rounded-capsule bg-fill-regular px-3.5 py-1.5 text-label text-fg-muted"
+            >
+              <Reply aria-hidden="true" className="size-3.5 flex-none text-fg-subtle" />
+              <span className="min-w-0 flex-1 truncate">
+                Replying to{" "}
+                {replyingToCard.taskNumber !== undefined ? `#${replyingToCard.taskNumber} ` : ""}
+                {replyingToCard.payload.title}
+              </span>
+              <button
+                type="button"
+                aria-label="Cancel quoted reply"
+                onClick={() => setReplyingToCard(null)}
+                className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg"
+              >
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            </div>
+          )}
+
           {isPaused ? (
             <section
               aria-label={`${bot.name} paused`}
@@ -316,7 +675,11 @@ export function BotChatView({
           ) : (
             <MessageComposer
               label={`Message ${bot.name}`}
-              placeholder="Assign work, ask a follow-up, or say a settings change"
+              placeholder={
+                replyingToCard
+                  ? `Reply to ${replyingToCard.payload.title}…`
+                  : "Assign work, ask a follow-up, or say a settings change"
+              }
               onSend={handleSend}
             />
           )}
@@ -326,13 +689,17 @@ export function BotChatView({
       {homeOpen && (
         <BotHomePanel
           bot={bot}
+          tasks={tasks}
           documents={documents}
           savingDocument={saveDocument.isPending}
           updatingBot={updateBot.isPending}
+          updatingPolicy={updatePolicy.isPending}
           deletingBot={deleteBot.isPending}
           onClose={() => setHomeOpen(false)}
+          onSelectTask={handleSelectTask}
           onSaveDocument={handleSaveDocument}
           onTogglePause={handleTogglePause}
+          onUpdateAutonomy={handleUpdateAutonomy}
           onDelete={handleDelete}
         />
       )}

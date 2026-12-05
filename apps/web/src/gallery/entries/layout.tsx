@@ -1,3 +1,4 @@
+import type { BotDecisionCardView } from "@sigo/bots/contract";
 import { InfoIcon, MonitorIcon, PlusIcon, TerminalIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -15,6 +16,7 @@ import {
   AvatarFallback,
   Badge,
   BotAvatar,
+  BotDecisionCard,
   Breadcrumb,
   BreadcrumbEllipsis,
   BreadcrumbItem,
@@ -896,6 +898,132 @@ function BotAvatarGallery() {
   );
 }
 
+const noopGalleryAction = () => undefined;
+
+function BotDecisionCardGallery() {
+  const questionCard: BotDecisionCardView = {
+    id: "card-q-1",
+    botId: "bot-iris",
+    taskId: "task-41",
+    taskNumber: 41,
+    kind: "question",
+    status: "pending",
+    version: 1,
+    payload: {
+      taskId: "task-41",
+      taskNumber: 41,
+      title: "Safari pay button unresponsive to clicks",
+      prompt: "Chrome also fails intermittently on repro. Fix only Safari this time, or both?",
+      options: [
+        { key: "1", label: "Fix Safari only, Chrome in a separate task" },
+        { key: "2", label: "Fix both together" },
+        { key: "3", label: "Hold off until I check the logs" },
+      ],
+      allowFreeText: true,
+    },
+    createdAt: 1_000,
+    updatedAt: 1_000,
+  };
+  const guardrailCard: BotDecisionCardView = {
+    id: "card-g-1",
+    botId: "bot-iris",
+    taskId: "task-43",
+    taskNumber: 43,
+    kind: "guardrail",
+    status: "pending",
+    version: 1,
+    payload: {
+      taskId: "task-43",
+      taskNumber: 43,
+      title: "Add index to orders table",
+      ruleId: "merge_main",
+      ruleLabel: "Production writes need your approval",
+      actionCommand: 'psql "$PROD_DATABASE_URL" -f migrations/0312_orders_idx.sql',
+      detail: "On cloud-1 · lock under 2 s expected · passed on staging",
+    },
+    createdAt: 1_000,
+    updatedAt: 1_000,
+  };
+  const errorCard: BotDecisionCardView = {
+    id: "card-e-1",
+    botId: "bot-iris",
+    taskId: "task-44",
+    taskNumber: 44,
+    kind: "error",
+    status: "pending",
+    version: 1,
+    payload: {
+      taskId: "task-44",
+      taskNumber: 44,
+      title: "Upgrade vite to 7.2",
+      summary: "Build fails in SSR with ERR_REQUIRE_ESM from vite-plugin-pwa 0.19.",
+      meta: "Stopped after 2 retries",
+      tried: [
+        "Retried 2 times, same error",
+        "Cleared node_modules and reinstalled, same error",
+        "Pinned the plugin to 0.20-beta; type check fails",
+      ],
+      logRef: "task-44/build.log · line 218",
+    },
+    createdAt: 1_000,
+    updatedAt: 1_000,
+  };
+  const resolvedElsewhereCard: BotDecisionCardView = {
+    ...guardrailCard,
+    id: "card-g-2",
+    status: "answered",
+    version: 2,
+    answer: { decision: "approve" },
+    answeredBy: "iPhone",
+    settledAt: 2_000,
+  };
+  const staleCard: BotDecisionCardView = {
+    ...guardrailCard,
+    id: "card-g-3",
+    status: "expired",
+    version: 2,
+    staleReason: "Stale request · migration 0312 was applied manually by someone else",
+    settledAt: 2_000,
+  };
+
+  return (
+    <>
+      <GalleryState title="Question">
+        <BotDecisionCard
+          card={questionCard}
+          timeLabel="waiting 3 min"
+          onAnswer={noopGalleryAction}
+        />
+      </GalleryState>
+      <GalleryState title="Guardrail">
+        <BotDecisionCard
+          card={guardrailCard}
+          timeLabel="waiting 1 min"
+          onAnswer={noopGalleryAction}
+          onOpenTerminal={noopGalleryAction}
+        />
+      </GalleryState>
+      <GalleryState title="Failed">
+        <BotDecisionCard
+          card={errorCard}
+          onAnswer={noopGalleryAction}
+          onOpenTerminal={noopGalleryAction}
+        />
+      </GalleryState>
+      <GalleryState title="Resolved elsewhere & Expired">
+        <div className="flex w-full flex-col gap-3">
+          <BotDecisionCard
+            card={resolvedElsewhereCard}
+            currentDeviceLabel="MacBook Pro"
+            timeLabel="2 min ago"
+          />
+          <BotDecisionCard card={staleCard} onOpenTerminal={noopGalleryAction} />
+        </div>
+      </GalleryState>
+    </>
+  );
+}
+
 export const layoutEntries = {
   accordion: {
     covers: [Accordion, AccordionContent, AccordionItem, AccordionTrigger],
@@ -1011,6 +1139,7 @@ export const layoutEntries = {
     render: SidebarGallery,
   },
   "bot-avatar": { covers: [BotAvatar], render: BotAvatarGallery },
+  "bot-decision-card": { covers: [BotDecisionCard], render: BotDecisionCardGallery },
   "split-sidebar": { covers: [SplitSidebar], render: SplitSidebarGallery },
   tabs: {
     covers: [Tabs, TabsContent, TabsList, TabsTrigger, FlatTabsList],

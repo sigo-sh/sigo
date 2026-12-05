@@ -7,8 +7,14 @@ import type {
   BrainPromptSection,
   BrainSubmissionHandle,
 } from "@sigo/bot-tooling";
+import {
+  createDecisionCardStore,
+  type DecisionCardStore,
+  type DecisionKindRegistry,
+} from "@sigo/decision-protocol";
 
 import {
+  BOTS_TABLE_PREFIX,
   buildInitialMemoryMarkdown,
   buildInitialSoulMarkdown,
   buildOpeningAssistantMessage,
@@ -16,22 +22,50 @@ import {
   formatWorkedDuration,
   truncatePreview,
   type ActiveBotTurn,
+  type AnswerDecisionCardRequest,
+  type AnswerDecisionCardResponse,
   type BotActivityEntry,
   type BotConversationItem,
+  type BotDecisionCardView,
+  type BotDelegatedAnswer,
   type BotDocument,
   type BotDocumentKind,
   type BotStreamEvent,
   type BotSummary,
+  type BotTask,
+  type BotTaskInboxEntry,
+  type CorrectDelegatedAnswerRequest,
+  type CorrectDelegatedAnswerResponse,
   type CreateBotRequest,
   type CreateBotResponse,
+  type CreateBotTaskRequest,
+  type CreateBotTaskResponse,
   type GetBotResponse,
+  type ReplyDecisionCardRequest,
+  type ReplyDecisionCardResponse,
   type SaveBotDocumentResponse,
   type SendBotMessageRequest,
   type SendBotMessageResponse,
+  type UpdateBotPolicyRequest,
   type UpdateBotRequest,
+  type UpdateBotTaskRequest,
+  type UpdateBotTaskResponse,
 } from "../contract.ts";
+import { createBotDecisionKindRegistry } from "../domain/guardrails.ts";
 import type { BotFileStore } from "../infrastructure/bot-file-store.ts";
 import type { BotStore } from "../infrastructure/bot-store.ts";
+import {
+  createBotTaskStore,
+  type BotRunRow,
+  type BotTaskStore,
+} from "../infrastructure/bot-task-store.ts";
+import type { BotRunPort } from "./bot-run-port.ts";
+import {
+  createBotTaskOrchestrator,
+  type OpenDecisionCardInput,
+  type RunFailureEvent,
+  type RunInterruptionEvent,
+} from "./bot-task-orchestrator.ts";
 import { BOT_CORE_TOOL_PACK_NAME } from "./bot-tools.ts";
 
 export type BotServiceErrorCode = "bot_not_found" | "bot_paused" | "invalid_request";
@@ -55,6 +89,8 @@ export interface BotServiceOptions {
   readonly engine: BrainEnginePort;
   readonly model: BrainModelRef;
   readonly toolPackNames?: readonly string[];
+  readonly decisionRegistry?: DecisionKindRegistry;
+  readonly runPort?: BotRunPort;
   readonly now?: () => number;
 }
 
@@ -71,6 +107,12 @@ interface ActiveTurnTracker {
 
 export interface BotService {
   readonly environmentId: string;
+  /** Extensible `@sigo/decision-protocol` registry for Stage 4+ contexts (Delivery, SettingsCard). */
+  readonly decisionRegistry: DecisionKindRegistry;
+  /** Shared `bot_decision_cards` store backed by `bots.sqlite`. */
+  readonly decisionStore: DecisionCardStore;
+  /** Authoritative `bot_tasks`, `bot_runs`, and `bot_delegated_answers` store. */
+  readonly taskStore: BotTaskStore;
   getRevision(): number;
   listBots(): BotSummary[];
   getBot(botId: string): GetBotResponse | undefined;
@@ -90,6 +132,42 @@ export interface BotService {
     botId: string,
     receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }>,
   ): Promise<void>;
+  listTasks(botId?: string): BotTask[];
+  listDecisionCards(botId: string): BotDecisionCardView[];
+  listDelegatedAnswers(botId: string): BotDelegatedAnswer[];
+  listInboxEntries(): BotTaskInboxEntry[];
+  createTask(input: CreateBotTaskRequest): Promise<CreateBotTaskResponse>;
+  updateTask(input: UpdateBotTaskRequest): Promise<UpdateBotTaskResponse | undefined>;
+  startRunForTask(
+    taskId: string,
+    options?: {
+      readonly command?: string | undefined;
+      readonly cwd?: string | undefined;
+      readonly branch?: string | undefined;
+    },
+  ): Promise<{ readonly task: BotTask; readonly run: BotRunRow } | undefined>;
+  openDecisionCard(input: OpenDecisionCardInput): {
+    readonly created: boolean;
+    readonly card: BotDecisionCardView;
+  };
+  answerDecisionCard(
+    input: AnswerDecisionCardRequest,
+    actorLabel?: string,
+  ): Promise<AnswerDecisionCardResponse>;
+  expireDecisionCard(
+    botId: string,
+    cardId: string,
+    staleReason: string,
+  ): BotDecisionCardView | undefined;
+  replyToDecisionCard(input: ReplyDecisionCardRequest): Promise<ReplyDecisionCardResponse>;
+  correctDelegatedAnswer(
+    input: CorrectDelegatedAnswerRequest,
+  ): Promise<CorrectDelegatedAnswerResponse | undefined>;
+  updatePolicy(input: UpdateBotPolicyRequest): BotSummary | undefined;
+  handleRunInterruption(event: RunInterruptionEvent): Promise<void>;
+  handleRunFailure(event: RunFailureEvent): Promise<void>;
+  handleRunSucceeded(runId: string, summary?: string): Promise<void>;
+  checkActiveRunDurations(): Promise<void>;
   subscribe(listener: (event: BotStreamEvent) => void): () => void;
   waitForTurnIdle(botId?: string): Promise<void>;
   close(): Promise<void>;
@@ -139,6 +217,12 @@ export function createDefaultBotResponder(): (
         text: `Got it — I saved that to MEMORY.md and will apply it going forward.`,
       };
     }
+    if (lastMsg?.role === "toolResult" && lastMsg.toolName === "bot_create_task") {
+      return {
+        kind: "text",
+        text: `Got it — ${lastMsg.text}. I am working on it now and will surface any decisions here.`,
+      };
+    }
 
     // Collect trailing user messages since the last assistant/tool message (captures steered interjections too).
     const trailingUserTexts: string[] = [];
@@ -166,6 +250,22 @@ export function createDefaultBotResponder(): (
       };
     }
 
+    const taskMatch = /^(?:task|fix|implement|investigate|upgrade|work on):\s*(.+)$/i.exec(
+      lastUser,
+    );
+    if (taskMatch?.[1] && request.toolNames.includes("bot_create_task")) {
+      const title = taskMatch[1].trim().slice(0, 180);
+      return {
+        kind: "tool_call",
+        id: `task_call_${randomBytes(4).toString("hex")}`,
+        name: "bot_create_task",
+        args: {
+          title,
+          acceptanceCriteria: [`Complete: ${title}`],
+        },
+      };
+    }
+
     if (trailingUserTexts.length > 1) {
       return {
         kind: "text",
@@ -184,6 +284,14 @@ export function createDefaultBotResponder(): (
 export function createBotService(options: BotServiceOptions): BotService {
   const clock = options.now ?? (() => Date.now());
   const toolPackNames = options.toolPackNames ?? [BOT_CORE_TOOL_PACK_NAME];
+  const decisionRegistry = options.decisionRegistry ?? createBotDecisionKindRegistry();
+  const decisionStore = createDecisionCardStore({
+    store: options.store.sqlite,
+    tablePrefix: BOTS_TABLE_PREFIX,
+    registry: decisionRegistry,
+    now: clock,
+  });
+  const taskStore = createBotTaskStore(options.store.sqlite, options.environmentId);
   let revision = 0;
   const listeners = new Set<(event: BotStreamEvent) => void>();
   const activeTurns = new Map<string, ActiveTurnTracker>();
@@ -204,6 +312,35 @@ export function createBotService(options: BotServiceOptions): BotService {
       }
     }
   }
+
+  const orchestrator = createBotTaskOrchestrator({
+    environmentId: options.environmentId,
+    store: options.store,
+    taskStore,
+    decisionStore,
+    ...(options.runPort !== undefined && { runPort: options.runPort }),
+    now: clock,
+    nextRev,
+    emit,
+    listBots: () => options.store.listBots(),
+    onFallbackBrainMessage: async ({ botId, text, operationId }) => {
+      const bot = options.store.getBot(botId);
+      if (!bot || bot.status !== "active") return;
+      await options.engine.ensureBotSession(botId, buildBrainConfig(bot));
+      const timestamp = clock();
+      const turnId = `turn_${randomUUID().slice(0, 12)}`;
+      const tracker = await ensureTracker(botId, turnId, timestamp);
+      const handle = await options.engine.submitEvent({
+        botId,
+        operationId,
+        content: text,
+        whenBusy: "steer",
+        metadata: { turnId, steered: false },
+      });
+      trackSettlement(botId, turnId, tracker, handle);
+    },
+  });
+  orchestrator.recoverPendingDecisions();
 
   function buildDocuments(bot: BotSummary): BotDocument[] {
     const soulContent = options.files.readDocument(bot.id, "soul") ?? "";
@@ -261,6 +398,9 @@ export function createBotService(options: BotServiceOptions): BotService {
       bot,
       items: options.store.listItems(botId),
       documents: buildDocuments(bot),
+      tasks: orchestrator.listTasks(botId),
+      decisionCards: orchestrator.listDecisionCards(botId),
+      delegatedAnswers: orchestrator.listDelegatedAnswers(botId),
       activeTurn: activeTurnSnapshot(botId),
     };
   }
@@ -826,6 +966,9 @@ export function createBotService(options: BotServiceOptions): BotService {
 
   return {
     environmentId: options.environmentId,
+    decisionRegistry,
+    decisionStore,
+    taskStore,
     getRevision: () => revision,
     listBots,
     getBot,
@@ -837,6 +980,25 @@ export function createBotService(options: BotServiceOptions): BotService {
     saveDocument,
     deleteBot,
     handleMemoryUpdated,
+    listTasks: (botId) => orchestrator.listTasks(botId),
+    listDecisionCards: (botId) => orchestrator.listDecisionCards(botId),
+    listDelegatedAnswers: (botId) => orchestrator.listDelegatedAnswers(botId),
+    listInboxEntries: () => orchestrator.listInboxEntries(),
+    createTask: (input) => orchestrator.createTask(input),
+    updateTask: (input) => orchestrator.updateTask(input),
+    startRunForTask: (taskId, options) => orchestrator.startRunForTask(taskId, options),
+    openDecisionCard: (input) => orchestrator.openDecisionCard(input),
+    answerDecisionCard: (input, actorLabel = "This computer") =>
+      orchestrator.answerDecisionCard(input, actorLabel),
+    expireDecisionCard: (botId, cardId, reason) =>
+      orchestrator.expireDecisionCard(botId, cardId, reason),
+    replyToDecisionCard: (input) => orchestrator.replyToDecisionCard(input),
+    correctDelegatedAnswer: (input) => orchestrator.correctDelegatedAnswer(input),
+    updatePolicy: (input) => orchestrator.updatePolicy(input),
+    handleRunInterruption: (input) => orchestrator.handleRunInterruption(input),
+    handleRunFailure: (input) => orchestrator.handleRunFailure(input),
+    handleRunSucceeded: (runId) => orchestrator.handleRunSucceeded(runId),
+    checkActiveRunDurations: () => orchestrator.checkActiveRunDurations(),
     subscribe,
     waitForTurnIdle,
     close,

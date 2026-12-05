@@ -1,3 +1,4 @@
+import type { BotTaskInboxEntry } from "@sigo/bots/contract";
 import {
   arrangeInbox,
   nextAttention,
@@ -13,7 +14,9 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 
-import { AgentMark, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
+import { AgentMark, BotAvatar, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
+import { botLink } from "../bots/bot-links.ts";
+import { useBotInboxActions } from "../bots/bots-api.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { agentLabel, waitingEntries } from "../workbench/pane-status.ts";
@@ -189,8 +192,54 @@ function HelperRow({
   );
 }
 
+function BotTaskInboxRow({
+  entry,
+  now,
+  onOpenBotTask,
+}: {
+  entry: BotTaskInboxEntry;
+  now: number;
+  onOpenBotTask: (entry: BotTaskInboxEntry) => void;
+}) {
+  const titleText = `#${entry.taskNumber} ${entry.title}`;
+  return (
+    <Link
+      {...botLink(entry.environmentId, entry.botId)}
+      data-slot="inbox-bot-task-row"
+      data-bot-id={entry.botId}
+      data-task-id={entry.taskId}
+      data-group={entry.inboxGroup}
+      data-unread={entry.unread}
+      title={`${titleText} · ${entry.botName}`}
+      onClick={() => onOpenBotTask(entry)}
+      className="flex h-7.5 min-w-0 items-center gap-2 rounded-row px-2 text-body text-fg no-underline hover:bg-fill-hover"
+    >
+      <BotAvatar seed={entry.botAvatar.seed} tone={entry.botAvatar.tone} size="xs" />
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <UnreadTitle
+          data-slot="inbox-title"
+          unread={entry.unread}
+          className={entry.unread ? "text-fg" : "text-fg-muted"}
+        >
+          {titleText}
+        </UnreadTitle>
+        <span data-slot="inbox-bot-name" className="max-w-[38%] flex-none truncate text-fg-subtle">
+          {entry.botName}
+        </span>
+      </span>
+      <span className="flex-none text-caption leading-4.5 text-fg-subtle">
+        {elapsed(entry.since, now)}
+      </span>
+      <StatusDot status={entry.inboxGroup} className="ml-0.5" />
+    </Link>
+  );
+}
+
+const EMPTY_BOT_TASKS: readonly BotTaskInboxEntry[] = [];
+
 function GroupList({
   section,
+  botRows = EMPTY_BOT_TASKS,
   label = statusLabel(section.group),
   open,
   onToggle,
@@ -198,9 +247,12 @@ function GroupList({
   now,
   onMark,
   onOpen,
+  onOpenBotTask,
   spaceNames,
 }: {
   section: InboxSection;
+  /** BotTask rows projected into this canonical Inbox group (Decision 0049). */
+  botRows?: readonly BotTaskInboxEntry[];
   /** Group label; Snoozed is named separately rather than by status group. */
   label?: string;
   open: boolean;
@@ -209,8 +261,10 @@ function GroupList({
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   onOpen: OpenEntry;
+  onOpenBotTask?: (entry: BotTaskInboxEntry) => void;
   spaceNames: ReadonlyMap<string, string>;
 }) {
+  const totalRows = section.rows.length + botRows.length;
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-0.5">
       <button
@@ -220,7 +274,7 @@ function GroupList({
         className="group/group-trigger flex h-5.5 cursor-pointer items-center gap-1.5 rounded-row border-0 bg-transparent px-2 text-caption font-medium text-fg-subtle hover:bg-fill-hover"
       >
         <span>{label}</span>
-        <span>{section.rows.length}</span>
+        <span>{totalRows}</span>
         <ChevronDown
           className={
             open
@@ -230,6 +284,15 @@ function GroupList({
           aria-hidden="true"
         />
       </button>
+      {open &&
+        botRows.map((entry) => (
+          <BotTaskInboxRow
+            key={`bot:${entry.taskId}`}
+            entry={entry}
+            now={now}
+            onOpenBotTask={(item) => onOpenBotTask?.(item)}
+          />
+        ))}
       {open &&
         section.rows.map(({ entry, helpers }) => (
           <div key={entryKey(entry)} className="flex flex-col gap-px">
@@ -311,9 +374,16 @@ function useNextAttention(
 }
 
 /** Badge after the Inbox section heading: count of entries needing attention (excluding muted entries). */
-export function InboxBadge({ state }: { state: InboxState }) {
-  // Uses the same count definition as the Pane's "N more waiting" indicator (pane-status.ts).
-  const count = waitingEntries(state.inbox?.entries ?? []).length;
+export function InboxBadge({
+  state,
+  botTasks = EMPTY_BOT_TASKS,
+}: {
+  state: InboxState;
+  botTasks?: readonly BotTaskInboxEntry[];
+}) {
+  // Uses the same count definition as the Pane's "N more waiting" indicator (pane-status.ts), plus Bot Needs you tasks.
+  const botAttentionCount = botTasks.filter((task) => task.inboxGroup === "attention").length;
+  const count = waitingEntries(state.inbox?.entries ?? []).length + botAttentionCount;
   if (count === 0) return null;
   return (
     <span
@@ -327,12 +397,15 @@ export function InboxBadge({ state }: { state: InboxState }) {
 
 export function InboxPanel({
   state,
+  botTasks = EMPTY_BOT_TASKS,
   current,
   sidebarCollapsed,
   spaceNames,
   onReveal,
 }: {
   state: InboxState;
+  /** Active BotTask rows projected into Inbox (Decision 0049). */
+  botTasks?: readonly BotTaskInboxEntry[];
   /** Currently open standalone terminal page, also used as the starting point for Cmd+J. */
   current: TerminalReference | undefined;
   sidebarCollapsed: boolean;
@@ -342,6 +415,7 @@ export function InboxPanel({
   onReveal: () => void;
 }) {
   const client = useWorkbench();
+  const { markTaskRead } = useBotInboxActions();
   const focused = useFocusedTerminal();
   const selected: CurrentInboxItem | undefined = current
     ? { reference: current, marker: "page" }
@@ -351,6 +425,15 @@ export function InboxPanel({
   const readOnOpen = useReadOnOpen();
   function onOpen(event: MouseEvent, entry: InboxEntry) {
     void openInbox(event, entry.reference, () => readOnOpen(entry));
+  }
+  function onOpenBotTask(entry: BotTaskInboxEntry) {
+    if (entry.status === "done" && entry.unread) {
+      markTaskRead.mutate({
+        environmentId: entry.environmentId,
+        botId: entry.botId,
+        taskId: entry.taskId,
+      });
+    }
   }
   const now = useNow();
   const [closed, setClosed] = useState<ReadonlySet<InboxGroup | "snoozed">>(
@@ -399,33 +482,42 @@ export function InboxPanel({
           Could not save mark. Please try again.
         </p>
       )}
-      {!inbox && !disconnected && (
+      {!inbox && !disconnected && botTasks.length === 0 && (
         <p aria-live="polite" className="m-0 px-2 text-body-sm text-fg-subtle">
           Loading Inbox…
         </p>
       )}
-      {inbox?.fallback && <Fallback terminals={inbox.fallback} current={selected} />}
-      {inbox && !inbox.fallback && sections.every(({ rows }) => rows.length === 0) && !later && (
-        <p role="status" className="m-0 px-2 text-body-sm text-fg-subtle">
-          No agents shown in Spaces.
-        </p>
+      {inbox?.fallback && botTasks.length === 0 && (
+        <Fallback terminals={inbox.fallback} current={selected} />
       )}
-      {sections.map(
-        (section) =>
-          section.rows.length > 0 && (
-            <GroupList
-              key={section.group}
-              section={section}
-              open={!closed.has(section.group)}
-              onToggle={() => toggle(section.group)}
-              current={selected}
-              now={now}
-              onMark={onMark}
-              onOpen={onOpen}
-              spaceNames={spaceNames}
-            />
-          ),
-      )}
+      {inbox &&
+        !inbox.fallback &&
+        botTasks.length === 0 &&
+        sections.every(({ rows }) => rows.length === 0) &&
+        !later && (
+          <p role="status" className="m-0 px-2 text-body-sm text-fg-subtle">
+            No agents shown in Spaces.
+          </p>
+        )}
+      {sections.map((section) => {
+        const groupBotRows = botTasks.filter((task) => task.inboxGroup === section.group);
+        if (section.rows.length === 0 && groupBotRows.length === 0) return null;
+        return (
+          <GroupList
+            key={section.group}
+            section={section}
+            botRows={groupBotRows}
+            open={!closed.has(section.group)}
+            onToggle={() => toggle(section.group)}
+            current={selected}
+            now={now}
+            onMark={onMark}
+            onOpen={onOpen}
+            onOpenBotTask={onOpenBotTask}
+            spaceNames={spaceNames}
+          />
+        );
+      })}
       {later && (
         <GroupList
           section={later}

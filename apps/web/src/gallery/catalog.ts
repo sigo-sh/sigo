@@ -25,6 +25,7 @@ export const GALLERY_ENTRIES = [
   { id: "avatar", title: "Avatar" },
   { id: "badge", title: "Badge" },
   { id: "bot-avatar", title: "BotAvatar" },
+  { id: "bot-decision-card", title: "BotDecisionCard" },
   { id: "breadcrumb", title: "Breadcrumb" },
   { id: "button", title: "Button" },
   { id: "button-group", title: "ButtonGroup" },

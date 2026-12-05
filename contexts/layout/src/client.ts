@@ -271,39 +271,41 @@ export function computerSpaces(
   const rows = unique.flatMap(({ core, index: coreIndex }) => {
     const view = layouts[coreIndex];
     return groupSpaces(
-      (view?.value?.spaces ?? []).map((space, index) => {
-        const repository = spaceRepository(view?.repositories?.[space.id]);
-        const folder =
-          typeof space.folder === "string" && space.folder.trim() ? space.folder : undefined;
-        // Group strictly by the first Terminal's current place: `folder` is only the creation directory and must not
-        // masquerade as the current location if the Terminal moved away. Fall back to `folder` only for older Companion without `places`.
-        const place = view?.places?.[space.id];
-        const worktreeParent = repository ? undefined : inferWorktreeParent(place || folder);
-        const row: ComputerSpace = {
-          coreId: core.coreId,
-          spaceId: space.id,
-          name: spaceName(space, index, view ?? {}),
-          core: undefined,
-          machine: core.machine
-            ? {
-                name: core.machine.name,
-                state: core.machine.state,
-                ...(core.machine.rawState !== undefined && { rawState: core.machine.rawState }),
-                since: core.machine.since,
-                why: core.machine.why,
-                ...(core.machine.expectedId !== undefined && {
-                  expectedId: core.machine.expectedId,
-                }),
-                ...(core.machine.actualId !== undefined && { actualId: core.machine.actualId }),
-              }
-            : undefined,
-          repository,
-          folder,
-          nested: false,
-        };
-        if (worktreeParent) row.worktreeParent = worktreeParent;
-        return row;
-      }),
+      (view?.value?.spaces ?? [])
+        .filter((space) => space["botHidden"] !== true)
+        .map((space, index) => {
+          const repository = spaceRepository(view?.repositories?.[space.id]);
+          const folder =
+            typeof space.folder === "string" && space.folder.trim() ? space.folder : undefined;
+          // Group strictly by the first Terminal's current place: `folder` is only the creation directory and must not
+          // masquerade as the current location if the Terminal moved away. Fall back to `folder` only for older Companion without `places`.
+          const place = view?.places?.[space.id];
+          const worktreeParent = repository ? undefined : inferWorktreeParent(place || folder);
+          const row: ComputerSpace = {
+            coreId: core.coreId,
+            spaceId: space.id,
+            name: spaceName(space, index, view ?? {}),
+            core: undefined,
+            machine: core.machine
+              ? {
+                  name: core.machine.name,
+                  state: core.machine.state,
+                  ...(core.machine.rawState !== undefined && { rawState: core.machine.rawState }),
+                  since: core.machine.since,
+                  why: core.machine.why,
+                  ...(core.machine.expectedId !== undefined && {
+                    expectedId: core.machine.expectedId,
+                  }),
+                  ...(core.machine.actualId !== undefined && { actualId: core.machine.actualId }),
+                }
+              : undefined,
+            repository,
+            folder,
+            nested: false,
+          };
+          if (worktreeParent) row.worktreeParent = worktreeParent;
+          return row;
+        }),
     );
   });
   const coreNames = new Map(

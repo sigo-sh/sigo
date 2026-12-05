@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { defineBotTool, defineBotToolPack, type BotToolPack } from "@sigo/bot-tooling";
 import { z } from "zod";
 
-import { countMemoryNotes, type BotActivityEntry } from "../contract.ts";
+import { countMemoryNotes, type BotActivityEntry, type BotTask } from "../contract.ts";
 import type { BotFileStore } from "../infrastructure/bot-file-store.ts";
 import type { BotStore } from "../infrastructure/bot-store.ts";
 
@@ -18,6 +18,12 @@ export interface BotCoreToolPackDeps {
     botId: string,
     receipt: Extract<BotActivityEntry, { kind: "memory_receipt" }>,
   ) => void | Promise<void>;
+  readonly onCreateTask?: (input: {
+    readonly botId: string;
+    readonly title: string;
+    readonly acceptanceCriteria?: readonly string[] | undefined;
+    readonly command?: string | undefined;
+  }) => Promise<BotTask | undefined>;
 }
 
 /**
@@ -91,11 +97,48 @@ export function createBotCoreToolPack(deps: BotCoreToolPackDeps): BotToolPack {
     },
   });
 
+  const createTaskTool = defineBotTool({
+    name: "bot_create_task",
+    description:
+      "Create a numbered Bot task (#N) with acceptance criteria and start a coding session for it.",
+    inputSchema: z.object({
+      title: z.string().trim().min(1).max(200),
+      acceptanceCriteria: z.array(z.string().trim().min(1).max(400)).max(20).optional(),
+      command: z.string().trim().min(1).max(1000).optional(),
+    }),
+    effect: "own_write",
+    replay: "safe",
+    async execute(input, context) {
+      if (!deps.onCreateTask) {
+        return { text: "Task creation is not configured on this environment.", isError: true };
+      }
+      const task = await deps.onCreateTask({
+        botId: context.botId,
+        title: input.title,
+        ...(input.acceptanceCriteria !== undefined && {
+          acceptanceCriteria: input.acceptanceCriteria,
+        }),
+        ...(input.command !== undefined && { command: input.command }),
+      });
+      if (!task) {
+        return { text: `Could not create task for Bot "${context.botId}".`, isError: true };
+      }
+      return {
+        text: `Created task #${task.number}: ${task.title}`,
+        details: {
+          taskId: task.id,
+          taskNumber: task.number,
+          status: task.status,
+        },
+      };
+    },
+  });
+
   return defineBotToolPack({
     name: BOT_CORE_TOOL_PACK_NAME,
-    description: "Core Bot materials and MEMORY.md management tools.",
+    description: "Core Bot materials, MEMORY.md, and task management tools.",
     instructions:
-      "Use bot_update_memory when the user asks you to remember a rule, convention, or preference.",
-    tools: [updateMemoryTool, readMaterialsTool],
+      "Use bot_update_memory when the user asks you to remember a rule, convention, or preference. Use bot_create_task when the user assigns concrete engineering work.",
+    tools: [updateMemoryTool, readMaterialsTool, createTaskTool],
   });
 }

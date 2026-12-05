@@ -3,15 +3,22 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { proofSchema } from "@sigo/access/contract";
 import {
   BOT_API_PATHS,
+  answerDecisionCardRequestSchema,
   botStreamRequestSchema,
+  correctDelegatedAnswerRequestSchema,
   createBotRequestSchema,
+  createBotTaskRequestSchema,
   deleteBotRequestSchema,
   getBotDocumentRequestSchema,
   getBotRequestSchema,
+  listBotTasksRequestSchema,
   markBotReadRequestSchema,
+  replyDecisionCardRequestSchema,
   saveBotDocumentRequestSchema,
   sendBotMessageRequestSchema,
+  updateBotPolicyRequestSchema,
   updateBotRequestSchema,
+  updateBotTaskRequestSchema,
   type BotStreamEvent,
 } from "@sigo/bots/contract";
 import { BotServiceError, type BotService } from "@sigo/bots/server";
@@ -122,7 +129,10 @@ function streamBotEvents(
               (event.kind === "conversation_item" ||
                 event.kind === "turn_delta" ||
                 event.kind === "turn_finished" ||
-                event.kind === "documents_updated") &&
+                event.kind === "documents_updated" ||
+                event.kind === "task_updated" ||
+                event.kind === "decision_card_updated" ||
+                event.kind === "delegated_answer_updated") &&
               event.botId !== botId
             ) {
               return;
@@ -282,6 +292,107 @@ async function handleDelete(
   return send(response, 200, { deleted: true, botId: parsed.data.botId });
 }
 
+async function handleListTasks(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+): Promise<void> {
+  const parsed = listBotTasksRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  if (!options.bots.getBot(parsed.data.botId)) return reject(response, 404, "bot_not_found");
+  return send(response, 200, {
+    tasks: options.bots.listTasks(parsed.data.botId),
+    decisionCards: options.bots.listDecisionCards(parsed.data.botId),
+    delegatedAnswers: options.bots.listDelegatedAnswers(parsed.data.botId),
+  });
+}
+
+async function handleCreateTask(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+): Promise<void> {
+  const parsed = createBotTaskRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  if (!options.bots.getBot(parsed.data.botId)) return reject(response, 404, "bot_not_found");
+  const created = await options.bots.createTask(parsed.data);
+  return send(response, 200, created);
+}
+
+async function handleUpdateTask(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+): Promise<void> {
+  const parsed = updateBotTaskRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  const updated = await options.bots.updateTask(parsed.data);
+  if (!updated) return reject(response, 404, "task_not_found");
+  return send(response, 200, updated);
+}
+
+async function handleAnswerDecision(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+  actorLabel: string,
+): Promise<void> {
+  const parsed = answerDecisionCardRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  const settled = await options.bots.answerDecisionCard(parsed.data, actorLabel);
+  if (!settled.ok && settled.reason === "not_found") {
+    return reject(response, 404, "decision_not_found");
+  }
+  return send(response, 200, settled);
+}
+
+async function handleReplyDecision(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+): Promise<void> {
+  const parsed = replyDecisionCardRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  try {
+    const result = await options.bots.replyToDecisionCard(parsed.data);
+    return send(response, 200, result);
+  } catch (error) {
+    return handleBotError(response, error);
+  }
+}
+
+async function handleCorrectDelegated(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+): Promise<void> {
+  const parsed = correctDelegatedAnswerRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  const result = await options.bots.correctDelegatedAnswer(parsed.data);
+  if (!result) return reject(response, 404, "delegated_answer_not_found");
+  return send(response, 200, result);
+}
+
+async function handleUpdatePolicy(
+  response: ServerResponse,
+  options: ApiOptions,
+  body: unknown,
+): Promise<void> {
+  const parsed = updateBotPolicyRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  const bot = options.bots.updatePolicy(parsed.data);
+  if (!bot) return reject(response, 404, "bot_not_found");
+  return send(response, 200, { bot });
+}
+
+async function handleBotInbox(response: ServerResponse, options: ApiOptions): Promise<void> {
+  return send(response, 200, {
+    environmentId: options.environmentId,
+    revision: options.bots.getRevision(),
+    entries: options.bots.listInboxEntries(),
+  });
+}
+
 type BotAction = (
   request: IncomingMessage,
   response: ServerResponse,
@@ -290,13 +401,14 @@ type BotAction = (
   access: {
     active(): boolean;
     watch(controller: AbortController): () => void;
+    actorLabel: string;
   },
 ) => Promise<void>;
 
 function botRoute(action: BotAction): ApiRoute {
   const owner: OwnerHandler = async ({ request, response, options, access }) => {
     const body = await readJson(request);
-    return action(request, response, options, body, access);
+    return action(request, response, options, body, { ...access, actorLabel: "This computer" });
   };
 
   const device: DeviceHandler = async (context: DeviceContext) => {
@@ -310,18 +422,20 @@ function botRoute(action: BotAction): ApiRoute {
     if (!options.access.authorizeSession("bots", session, proof.data)) {
       return reject(response, 403, "invalid_proof");
     }
+    const actorLabel = options.access.sessionDeviceName(session) ?? "Another device";
     return action(request, response, options, body, {
       active: () => options.access.hasSession(session),
       watch(controller) {
         return options.access.watchAccessSession(session, controller);
       },
+      actorLabel,
     });
   };
 
   return { owner, device };
 }
 
-/** Routes for Bot management, single continuous conversation, SOUL.md/MEMORY.md, and NDJSON streaming. */
+/** Routes for Bot management, single continuous conversation, tasks, decisions, delegated answers, and NDJSON streaming. */
 export const BOT_ROUTES: Readonly<Record<string, ApiRoute>> = {
   [BOT_API_PATHS.list]: botRoute((_req, res, options) => handleList(res, options)),
   [BOT_API_PATHS.create]: botRoute((_req, res, options, body) => handleCreate(res, options, body)),
@@ -345,4 +459,26 @@ export const BOT_ROUTES: Readonly<Record<string, ApiRoute>> = {
     handleSaveDocument(res, options, body),
   ),
   [BOT_API_PATHS.delete]: botRoute((_req, res, options, body) => handleDelete(res, options, body)),
+  [BOT_API_PATHS.listTasks]: botRoute((_req, res, options, body) =>
+    handleListTasks(res, options, body),
+  ),
+  [BOT_API_PATHS.createTask]: botRoute((_req, res, options, body) =>
+    handleCreateTask(res, options, body),
+  ),
+  [BOT_API_PATHS.updateTask]: botRoute((_req, res, options, body) =>
+    handleUpdateTask(res, options, body),
+  ),
+  [BOT_API_PATHS.answerDecision]: botRoute((_req, res, options, body, access) =>
+    handleAnswerDecision(res, options, body, access.actorLabel),
+  ),
+  [BOT_API_PATHS.replyDecision]: botRoute((_req, res, options, body) =>
+    handleReplyDecision(res, options, body),
+  ),
+  [BOT_API_PATHS.correctDelegated]: botRoute((_req, res, options, body) =>
+    handleCorrectDelegated(res, options, body),
+  ),
+  [BOT_API_PATHS.updatePolicy]: botRoute((_req, res, options, body) =>
+    handleUpdatePolicy(res, options, body),
+  ),
+  [BOT_API_PATHS.inbox]: botRoute((_req, res, options) => handleBotInbox(res, options)),
 };

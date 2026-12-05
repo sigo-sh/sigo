@@ -119,5 +119,88 @@ export const BOT_MIGRATIONS: NamespaceMigrationSet = {
         ${outboxMigrationSql}
       `,
     },
+    {
+      version: 2,
+      name: "add_bot_tasks_runs_delegated_and_policy",
+      sql: `
+        ALTER TABLE bot_bots ADD COLUMN autonomy_level TEXT NOT NULL DEFAULT 'routine_questions';
+        ALTER TABLE bot_bots ADD COLUMN guardrails_json TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE bot_bots ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;
+
+        CREATE TABLE bot_tasks (
+          id TEXT PRIMARY KEY,
+          bot_id TEXT NOT NULL,
+          number INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          source TEXT NOT NULL,
+          acceptance_criteria_json TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL,
+          waiting_reason TEXT,
+          attempt_count INTEGER NOT NULL DEFAULT 0,
+          retry_count INTEGER NOT NULL DEFAULT 0,
+          max_retries INTEGER NOT NULL DEFAULT 2,
+          active_core_id TEXT,
+          active_terminal_address TEXT,
+          active_space_id TEXT,
+          pr_url TEXT,
+          pr_label TEXT,
+          read INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER,
+          UNIQUE (bot_id, number),
+          FOREIGN KEY (bot_id) REFERENCES bot_bots(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX bot_tasks_bot_status_idx
+          ON bot_tasks (bot_id, status, updated_at DESC);
+
+        CREATE TABLE bot_runs (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          bot_id TEXT NOT NULL,
+          attempt INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          core_id TEXT NOT NULL,
+          terminal_address TEXT NOT NULL,
+          space_id TEXT,
+          worktree_path TEXT,
+          branch TEXT,
+          command TEXT,
+          started_at INTEGER NOT NULL,
+          finished_at INTEGER,
+          exit_summary TEXT,
+          last_prompt_key TEXT,
+          FOREIGN KEY (task_id) REFERENCES bot_tasks(id) ON DELETE CASCADE,
+          FOREIGN KEY (bot_id) REFERENCES bot_bots(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX bot_runs_task_idx
+          ON bot_runs (task_id, attempt DESC);
+
+        CREATE INDEX bot_runs_terminal_idx
+          ON bot_runs (core_id, terminal_address, status);
+
+        CREATE TABLE bot_delegated_answers (
+          id TEXT PRIMARY KEY,
+          bot_id TEXT NOT NULL,
+          task_id TEXT NOT NULL,
+          task_number INTEGER NOT NULL,
+          run_id TEXT,
+          question TEXT NOT NULL,
+          answer TEXT NOT NULL,
+          policy_reason TEXT NOT NULL,
+          corrected INTEGER NOT NULL DEFAULT 0,
+          correction_text TEXT,
+          corrected_at INTEGER,
+          created_at INTEGER NOT NULL,
+          FOREIGN KEY (bot_id) REFERENCES bot_bots(id) ON DELETE CASCADE,
+          FOREIGN KEY (task_id) REFERENCES bot_tasks(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX bot_delegated_answers_bot_idx
+          ON bot_delegated_answers (bot_id, created_at DESC);
+      `,
+    },
   ],
 };

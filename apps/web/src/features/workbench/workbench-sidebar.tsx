@@ -3,11 +3,12 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { SplitSidebar } from "../../ui/index.ts";
-import { useAccountBots, useBotsSidebarHidden } from "../bots/bots-api.ts";
+import { useAccountBotInbox, useAccountBots, useBotsSidebarHidden } from "../bots/bots-api.ts";
 import { buildBotsSidebarSection } from "../bots/bots-sidebar.tsx";
 import { NewBotDialog } from "../bots/new-bot-dialog.tsx";
 import { useInboxes } from "../inbox/inbox-api.ts";
 import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
+import { QueueModeDialog } from "../inbox/queue-mode-dialog.tsx";
 import { CommandPalette } from "./command-palette.tsx";
 import { ComputerFilter } from "./computer-filter.tsx";
 import {
@@ -123,7 +124,11 @@ export function WorkbenchSidebar({
   const visibleEnvIds = visible.map(({ environmentId }) => environmentId);
   const inboxes = useInboxes(visibleEnvIds);
   const { bots } = useAccountBots(visibleEnvIds);
+  const { entries: botInboxTasks } = useAccountBotInbox(visibleEnvIds);
   const inbox = mergeInboxes(visible, inboxes);
+  const hasQueueItems =
+    botInboxTasks.some((entry) => entry.inboxGroup === "attention" && entry.pendingCard) ||
+    (inbox.inbox?.entries ?? []).some((entry) => entry.group === "attention" && !entry.mark.muted);
   // Inbox row subtitles use a terminal -> Space mapping sharing the same layout queries as Spaces.
   const spaceNames = useTerminalSpaceNames(visible);
   const scope =
@@ -131,6 +136,7 @@ export function WorkbenchSidebar({
   const [botsOpen, setBotsOpen] = useState(true);
   const [inboxOpen, setInboxOpen] = useState(true);
   const [newBotOpen, setNewBotOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   const { hidden: botsHidden, hide: hideBots, show: showBots } = useBotsSidebarHidden();
   const newBotTarget = visible.find(({ local }) => local) ??
     visible[0] ?? { environmentId: workbench.environmentId, name: "This computer" };
@@ -204,14 +210,29 @@ export function WorkbenchSidebar({
           bottom={{
             slot: "sidebar-inbox",
             title: "Inbox",
-            adornment: !inboxOpen && <InboxBadge state={inbox} />,
-            action: nextHint && (
-              <kbd
-                title="Next needs you"
-                className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
-              >
-                {nextHint}
-              </kbd>
+            adornment: !inboxOpen && <InboxBadge state={inbox} botTasks={botInboxTasks} />,
+            action: (
+              <div className="flex items-center gap-1">
+                {hasQueueItems && (
+                  <button
+                    type="button"
+                    data-slot="inbox-queue-button"
+                    title="Handle one by one"
+                    onClick={() => setQueueOpen(true)}
+                    className="inline-flex h-4.5 flex-none cursor-pointer items-center rounded-capsule border-0 bg-fill-regular px-2 text-caption font-medium text-fg-muted transition-colors outline-none hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus"
+                  >
+                    Handle one by one
+                  </button>
+                )}
+                {nextHint && (
+                  <kbd
+                    title="Next needs you"
+                    className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
+                  >
+                    {nextHint}
+                  </kbd>
+                )}
+              </div>
             ),
             open: inboxOpen,
             onOpenChange: setInboxOpen,
@@ -220,6 +241,7 @@ export function WorkbenchSidebar({
             content: (
               <InboxPanel
                 state={inbox}
+                botTasks={botInboxTasks}
                 current={current}
                 sidebarCollapsed={sidebarCollapsed}
                 spaceNames={spaceNames}
@@ -254,6 +276,12 @@ export function WorkbenchSidebar({
           environmentId={newBotTarget.environmentId}
           computerName={newBotTarget.name}
           onCreated={showBots}
+        />
+        <QueueModeDialog
+          open={queueOpen}
+          botTasks={botInboxTasks}
+          terminalEntries={inbox.inbox?.entries ?? []}
+          onClose={() => setQueueOpen(false)}
         />
       </div>
     </aside>

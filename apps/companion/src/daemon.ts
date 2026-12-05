@@ -60,6 +60,7 @@ import {
 
 import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
+import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
@@ -340,12 +341,27 @@ async function runCompanion(
   const botFiles = createBotFileStore(join(stateDirectory, "bots"));
   const botStore = createBotStore(botsSqlite, botFiles);
   let botsRef: BotService | undefined;
+  const botRunSupervisor = createBotRunSupervisor({
+    environmentId,
+    coreSessions,
+    projection: sharedProjection,
+    getBots: () => botsRef,
+  });
   const botToolPacks = createBotToolPackRegistry();
   botToolPacks.register(
     createBotCoreToolPack({
       store: botStore,
       files: botFiles,
       onMemoryUpdated: (botId, receipt) => botsRef?.handleMemoryUpdated(botId, receipt),
+      onCreateTask: async (input) => {
+        const created = await botsRef?.createTask({
+          botId: input.botId,
+          title: input.title,
+          ...(input.acceptanceCriteria && { acceptanceCriteria: input.acceptanceCriteria }),
+          ...(input.command && { command: input.command }),
+        });
+        return created?.task;
+      },
     }),
   );
   const botCapabilityGate = createCapabilityGate([
@@ -374,6 +390,7 @@ async function runCompanion(
     files: botFiles,
     engine: botBrainEngine,
     model: botProvider.modelRef,
+    runPort: botRunSupervisor,
   });
   botsRef = bots;
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
@@ -559,6 +576,7 @@ async function runCompanion(
     }),
   );
   const projecting = agents.run(shutdown.signal);
+  const supervisingBotRuns = botRunSupervisor.start(shutdown.signal);
   const marking = marks.run(agents, shutdown.signal);
   const notifying = notifications.run(
     inbox,
@@ -573,7 +591,7 @@ async function runCompanion(
   );
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
-    await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
+    await Promise.allSettled([...pendingApi, notifying, marking, projecting, supervisingBotRuns]);
     await bots.close();
     await botBrainEngine.close();
     botsSqlite.close();
