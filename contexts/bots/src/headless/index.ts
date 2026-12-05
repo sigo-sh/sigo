@@ -3,6 +3,7 @@ import type {
   BotConversationItem,
   BotDecisionCardView,
   BotDelegatedAnswer,
+  BotDeliveryProof,
   BotDocument,
   BotStreamEvent,
   BotSummary,
@@ -18,6 +19,7 @@ export interface BotConversationViewState {
   readonly tasks: readonly BotTask[];
   readonly decisionCards: readonly BotDecisionCardView[];
   readonly delegatedAnswers: readonly BotDelegatedAnswer[];
+  readonly proofs: readonly BotDeliveryProof[];
   readonly activeTurn: ActiveBotTurn | null;
   readonly deleted: boolean;
 }
@@ -33,6 +35,7 @@ export function initialBotConversationViewState(
       tasks: [],
       decisionCards: [],
       delegatedAnswers: [],
+      proofs: [],
       activeTurn: null,
       deleted: false,
     };
@@ -44,6 +47,7 @@ export function initialBotConversationViewState(
     tasks: initial.tasks,
     decisionCards: initial.decisionCards,
     delegatedAnswers: initial.delegatedAnswers,
+    proofs: initial.proofs,
     activeTurn: initial.activeTurn,
     deleted: false,
   };
@@ -151,6 +155,14 @@ export function applyBotConversationEvent(
         bot: event.bot,
         items: nextItems,
         delegatedAnswers: upsertById(state.delegatedAnswers, event.delegatedAnswer, true),
+      };
+    }
+    case "proof_updated": {
+      if (event.botId !== botId) return state;
+      return {
+        ...state,
+        bot: event.bot,
+        proofs: upsertById(state.proofs, event.proof, true),
       };
     }
     case "bot_deleted": {

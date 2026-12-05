@@ -4,7 +4,7 @@ component: apps/web/src/ui/bot-decision-card.tsx#BotDecisionCard
 
 # BotDecisionCard
 
-Unified interactive DecisionCard rendered inside Bot conversations, Inbox attention flows, and Queue mode (`Handle one by one`). Implements the `BotDecisionCard` design board and Decisions [0024](../../../../docs/design/decisions/0024-amber-attention-ring.md), [0050](../../../../docs/design/decisions/0050-bot-chat-and-cards.md), [0055](../../../../docs/design/decisions/0055-macos-native-style.md), and [0056](../../../../docs/design/decisions/0056-concentric-radius-scale.md).
+Unified interactive DecisionCard rendered inside Bot conversations, Inbox attention flows, and Queue mode (`Handle one by one`). Implements the `BotDecisionCard` design board and Decisions [0024](../../../../docs/design/decisions/0024-pane-needs-attention-ring.md), [0050](../../../../docs/design/decisions/0050-bot-chat-and-cards.md), [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md), and [0056](../../../../docs/design/decisions/0056-concentric-radius-scale.md).
 
 ## Structure
 
@@ -21,7 +21,7 @@ Unified interactive DecisionCard rendered inside Bot conversations, Inbox attent
 - `question`: 1–3 quick option capsule buttons + free-text quoted reply.
 - `guardrail`: amber attention outline (`ring-status-attention-ring`), amber tint rule box (`bg-status-attention-dim`), terminal command block (`bg-surface-terminal`), and `"Open terminal"`, `"Decline with note…"`, `"Approve ⌘⏎"` actions.
 - `error` (`failed`): danger header, failure summary, `"Tried so far"` bullet list, log link, and `"Cancel task"`, `"Try another approach…"`, `"Open terminal"` actions.
-- `delivery`: review summary, acceptance criteria checklist, check chips, live preview strip (`ready` | `unavailable` | `asleep`), and `"Request changes…"`, `"Approve merge ⌘⏎"`.
+- `delivery`: review summary, acceptance criteria checklist (filled green check for met, dashed circle for unverified), check chips, clickable QA screenshots/recordings thumbnail grid, authenticated live preview strip (`ready` | `unavailable` with reason | `asleep` with `"Wake and preview"`), clickable read-only change list (`+N −M`, `binary`/`oversized` markers, `"N more files"`), and `"Request changes…"`, `"Approve merge ⌘⏎"` (guarded against bare `Enter` under the main-branch Guardrail).
 - `setting`: inline Bot configuration prompt with secondary `"Later"` and primary confirm buttons.
 
 ## States

@@ -9,12 +9,16 @@ import {
   deleteBotResponseSchema,
   getBotDocumentResponseSchema,
   getBotResponseSchema,
+  getProofDiffResponseSchema,
   listBotTasksResponseSchema,
   listBotsResponseSchema,
+  listDeliveryProofsResponseSchema,
   markBotReadResponseSchema,
+  openLivePreviewResponseSchema,
   replyDecisionCardResponseSchema,
   saveBotDocumentResponseSchema,
   sendBotMessageResponseSchema,
+  submitDeliveryProofResponseSchema,
   updateBotPolicyResponseSchema,
   updateBotResponseSchema,
   updateBotTaskResponseSchema,
@@ -32,14 +36,21 @@ import {
   type DeleteBotResponse,
   type GetBotDocumentResponse,
   type GetBotResponse,
+  type GetProofDiffRequest,
+  type GetProofDiffResponse,
   type ListBotTasksResponse,
   type ListBotsResponse,
+  type ListDeliveryProofsResponse,
   type MarkBotReadResponse,
+  type OpenLivePreviewRequest,
+  type OpenLivePreviewResponse,
   type ReplyDecisionCardRequest,
   type ReplyDecisionCardResponse,
   type SaveBotDocumentResponse,
   type SendBotMessageRequest,
   type SendBotMessageResponse,
+  type SubmitDeliveryProofRequest,
+  type SubmitDeliveryProofResponse,
   type UpdateBotPolicyRequest,
   type UpdateBotPolicyResponse,
   type UpdateBotRequest,
@@ -301,6 +312,98 @@ export async function listBotInbox(
 ): Promise<BotInboxResponse> {
   const raw = await transport.postJson(BOT_API_PATHS.inbox, {}, signal);
   return botInboxResponseSchema.parse(raw);
+}
+
+export async function submitDeliveryProof(
+  transport: BotApiTransport,
+  request: SubmitDeliveryProofRequest,
+  signal?: AbortSignal,
+): Promise<SubmitDeliveryProofResponse> {
+  const raw = await transport.postJson(
+    BOT_API_PATHS.submitDelivery,
+    {
+      botId: request.botId,
+      taskId: request.taskId,
+      summary: request.summary,
+      ...(request.runId !== undefined && { runId: request.runId }),
+      ...(request.title !== undefined && { title: request.title }),
+      ...(request.elapsedMs !== undefined && { elapsedMs: request.elapsedMs }),
+      ...(request.criteria !== undefined && { criteria: request.criteria }),
+      ...(request.checks !== undefined && { checks: request.checks }),
+      ...(request.media !== undefined && { media: request.media }),
+      ...(request.preview !== undefined && { preview: request.preview }),
+      ...(request.files !== undefined && { files: request.files }),
+      ...(request.additions !== undefined && { additions: request.additions }),
+      ...(request.deletions !== undefined && { deletions: request.deletions }),
+      ...(request.totalFiles !== undefined && { totalFiles: request.totalFiles }),
+      ...(request.prUrl !== undefined && { prUrl: request.prUrl }),
+      ...(request.prLabel !== undefined && { prLabel: request.prLabel }),
+      ...(request.terminalRef !== undefined && { terminalRef: request.terminalRef }),
+    },
+    signal,
+  );
+  return submitDeliveryProofResponseSchema.parse(raw);
+}
+
+export async function listDeliveryProofs(
+  transport: BotApiTransport,
+  botId: string,
+  taskId?: string,
+  signal?: AbortSignal,
+): Promise<ListDeliveryProofsResponse> {
+  const raw = await transport.postJson(
+    BOT_API_PATHS.listProofs,
+    {
+      botId,
+      ...(taskId !== undefined && { taskId }),
+    },
+    signal,
+  );
+  return listDeliveryProofsResponseSchema.parse(raw);
+}
+
+export async function getProofDiff(
+  transport: BotApiTransport,
+  request: GetProofDiffRequest,
+  signal?: AbortSignal,
+): Promise<GetProofDiffResponse> {
+  const raw = await transport.postJson(
+    BOT_API_PATHS.getProofDiff,
+    {
+      botId: request.botId,
+      proofId: request.proofId,
+      ...(request.filePath !== undefined && { filePath: request.filePath }),
+    },
+    signal,
+  );
+  return getProofDiffResponseSchema.parse(raw);
+}
+
+export async function openLivePreview(
+  transport: BotApiTransport,
+  request: OpenLivePreviewRequest,
+  signal?: AbortSignal,
+): Promise<OpenLivePreviewResponse> {
+  const raw = await transport.postJson(
+    BOT_API_PATHS.openPreview,
+    {
+      botId: request.botId,
+      proofId: request.proofId,
+      ...(request.wake !== undefined && { wake: request.wake }),
+    },
+    signal,
+  );
+  return openLivePreviewResponseSchema.parse(raw);
+}
+
+export async function wakeLivePreview(
+  transport: BotApiTransport,
+  botId: string,
+  proofId: string,
+  signal?: AbortSignal,
+): Promise<OpenLivePreviewResponse> {
+  const raw = await transport.postJson(BOT_API_PATHS.wakePreview, { botId, proofId }, signal);
+  return openLivePreviewResponseSchema.parse(raw);
 }
 
 /**

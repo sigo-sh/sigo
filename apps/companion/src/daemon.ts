@@ -65,6 +65,7 @@ import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
 import { LayoutWatchHub } from "./layout-watch.ts";
+import { createLivePreviewBroker } from "./live-preview.ts";
 import {
   API_HEADERS,
   isTunnelRequest,
@@ -393,6 +394,7 @@ async function runCompanion(
     runPort: botRunSupervisor,
   });
   botsRef = bots;
+  const livePreview = createLivePreviewBroker();
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
   // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
@@ -509,6 +511,10 @@ async function runCompanion(
         response.setHeader("Allow", "GET, HEAD");
         return refuse(response, 405, "method_not_allowed");
       }
+      if (path.startsWith("/preview/")) {
+        track(livePreview.handleHttp(request, response), response);
+        return;
+      }
       const pathname = new URL(path, origin).pathname;
       track(
         assets.serve(pathname).then(async (reply) => {
@@ -553,6 +559,7 @@ async function runCompanion(
         onDirectoryRead: logDirectoryRead,
         issueTicket,
         bots,
+        livePreview,
       }),
       response,
     );
@@ -593,6 +600,7 @@ async function runCompanion(
     // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting, supervisingBotRuns]);
     await bots.close();
+    livePreview.close();
     await botBrainEngine.close();
     botsSqlite.close();
     notifications.close();

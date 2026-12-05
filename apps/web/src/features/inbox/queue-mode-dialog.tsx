@@ -1,6 +1,7 @@
 import {
   formatBotRelativeTime,
   type BotDecisionAnswer,
+  type BotProofMedia,
   type BotTaskInboxEntry,
 } from "@sigo/bots/contract";
 import type { InboxEntry } from "@sigo/terminals/contract";
@@ -9,7 +10,14 @@ import { Check, Terminal } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { BotAvatar, BotDecisionCard, Button, cn, StatusDot, toast } from "../../ui/index.ts";
+import {
+  BotProofDiffDialog,
+  BotProofMediaDialog,
+  type ProofDiffViewerData,
+} from "../bots/bot-proof-viewers.tsx";
 import { useBotInboxActions } from "../bots/bots-api.ts";
+import { launchAuthenticatedPreview } from "../bots/live-preview-launch.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
 
@@ -53,10 +61,31 @@ function QueueModeDialogContent({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const desktopBridge = useDesktopBridge();
   const now = useNow();
-  const { answerCard, replyCard } = useBotInboxActions();
+  const { answerCard, replyCard, openPreview, fetchProofDiff } = useBotInboxActions();
   const [handledIds, setHandledIds] = useState<ReadonlySet<string>>(() => new Set());
   const [skippedIds, setSkippedIds] = useState<readonly string[]>([]);
+  const [diffViewer, setDiffViewer] = useState<
+    | {
+        readonly environmentId: string;
+        readonly botId: string;
+        readonly proofId: string;
+        readonly initialFilePath?: string | undefined;
+        readonly data?: ProofDiffViewerData | undefined;
+        readonly loading: boolean;
+        readonly error?: string | undefined;
+      }
+    | undefined
+  >(undefined);
+  const [mediaViewer, setMediaViewer] = useState<
+    | {
+        readonly title: string;
+        readonly media: readonly BotProofMedia[];
+        readonly initialMediaId?: string | undefined;
+      }
+    | undefined
+  >(undefined);
 
   const allItems: QueueItem[] = [
     ...botTasks
@@ -191,6 +220,66 @@ function QueueModeDialogContent({
     void navigate(terminalLink(reference));
   }
 
+  function handleOpenQueueDiff(
+    item: Extract<QueueItem, { kind: "bot_task" }>,
+    proofId: string,
+    initialFilePath?: string,
+  ) {
+    setDiffViewer({
+      environmentId: item.entry.environmentId,
+      botId: item.entry.botId,
+      proofId,
+      ...(initialFilePath !== undefined && { initialFilePath }),
+      loading: true,
+    });
+    void fetchProofDiff({
+      environmentId: item.entry.environmentId,
+      botId: item.entry.botId,
+      proofId,
+    })
+      .then((res) => {
+        setDiffViewer((current) =>
+          current?.proofId === proofId ? { ...current, data: res, loading: false } : current,
+        );
+      })
+      .catch(() => {
+        setDiffViewer((current) =>
+          current?.proofId === proofId
+            ? { ...current, loading: false, error: "Could not load read-only diff. Please retry." }
+            : current,
+        );
+      });
+  }
+
+  function handleOpenQueuePreview(
+    item: Extract<QueueItem, { kind: "bot_task" }>,
+    proofId: string,
+    wake: boolean,
+  ) {
+    openPreview.mutate(
+      {
+        environmentId: item.entry.environmentId,
+        botId: item.entry.botId,
+        proofId,
+        wake,
+      },
+      {
+        onSuccess(res) {
+          if (res.ok) {
+            void launchAuthenticatedPreview({ bridge: desktopBridge, grant: res }).catch(() => {
+              toast.error("Could not open Live Preview.");
+            });
+          } else {
+            toast.info(res.note ?? "Live preview is not ready.");
+          }
+        },
+        onError() {
+          toast.error("Could not open Live Preview.");
+        },
+      },
+    );
+  }
+
   const currentIndex = Math.min(totalCount, handledCount + 1);
   const progressText = isDone
     ? `${handledCount} / ${totalCount} handled`
@@ -290,11 +379,53 @@ function QueueModeDialogContent({
                 currentDeviceLabel="This computer"
                 timeLabel={`waiting ${formatBotRelativeTime(currentItem.entry.since, now)}`}
                 pending={answerCard.isPending}
+                previewBusy={openPreview.isPending}
                 onAnswer={(answer) => handleAnswerBotCard(currentItem, answer)}
                 onReply={(text) => handleReplyBotCard(currentItem, text)}
                 {...(currentItem.entry.terminalRef && {
                   onOpenTerminal: () => openTerminalTarget(currentItem.entry.terminalRef!),
                 })}
+                {...(currentItem.entry.pendingCard.kind === "delivery" &&
+                  currentItem.entry.pendingCard.payload.proofId && {
+                    onOpenPreview: () =>
+                      handleOpenQueuePreview(
+                        currentItem,
+                        currentItem.entry.pendingCard?.kind === "delivery"
+                          ? (currentItem.entry.pendingCard.payload.proofId ?? "")
+                          : "",
+                        false,
+                      ),
+                    onWakePreview: () =>
+                      handleOpenQueuePreview(
+                        currentItem,
+                        currentItem.entry.pendingCard?.kind === "delivery"
+                          ? (currentItem.entry.pendingCard.payload.proofId ?? "")
+                          : "",
+                        true,
+                      ),
+                    onOpenFileDiff: (filePath) =>
+                      handleOpenQueueDiff(
+                        currentItem,
+                        currentItem.entry.pendingCard?.kind === "delivery"
+                          ? (currentItem.entry.pendingCard.payload.proofId ?? "")
+                          : "",
+                        filePath,
+                      ),
+                  })}
+                {...(currentItem.entry.pendingCard.kind === "delivery" &&
+                  currentItem.entry.pendingCard.payload.media &&
+                  currentItem.entry.pendingCard.payload.media.length > 0 && {
+                    onOpenMedia: (mediaId) => {
+                      const card = currentItem.entry.pendingCard;
+                      if (card?.kind === "delivery" && card.payload.media) {
+                        setMediaViewer({
+                          title: card.payload.title,
+                          media: card.payload.media,
+                          initialMediaId: mediaId,
+                        });
+                      }
+                    },
+                  })}
               />
             </div>
           ) : currentItem?.kind === "terminal" ? (
@@ -356,6 +487,27 @@ function QueueModeDialogContent({
             </footer>
           ))}
       </section>
+
+      <BotProofDiffDialog
+        open={diffViewer !== undefined}
+        data={diffViewer?.data}
+        initialFilePath={diffViewer?.initialFilePath}
+        loading={diffViewer?.loading}
+        error={diffViewer?.error}
+        onOpenChange={(open) => {
+          if (!open) setDiffViewer(undefined);
+        }}
+      />
+
+      <BotProofMediaDialog
+        open={mediaViewer !== undefined}
+        title={mediaViewer?.title ?? ""}
+        media={mediaViewer?.media ?? []}
+        initialMediaId={mediaViewer?.initialMediaId}
+        onOpenChange={(open) => {
+          if (!open) setMediaViewer(undefined);
+        }}
+      />
     </div>
   );
 }

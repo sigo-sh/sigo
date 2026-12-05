@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { botDeliveryProofSchema, type BotDeliveryProof } from "./delivery.ts";
 import { BOT_PRESET_IDS, type BotAvatar, type BotAvatarTone, type BotPresetId } from "./presets.ts";
 import {
   botAutonomyLevelSchema,
@@ -54,6 +55,11 @@ export const BOT_API_PATHS: {
   readonly correctDelegated: "/api/bots/delegated/correct";
   readonly updatePolicy: "/api/bots/policy/update";
   readonly inbox: "/api/bots/inbox";
+  readonly submitDelivery: "/api/bots/delivery/submit";
+  readonly listProofs: "/api/bots/proofs";
+  readonly getProofDiff: "/api/bots/proofs/diff";
+  readonly openPreview: "/api/bots/preview/open";
+  readonly wakePreview: "/api/bots/preview/wake";
 } = {
   list: "/api/bots",
   create: "/api/bots/create",
@@ -73,6 +79,11 @@ export const BOT_API_PATHS: {
   correctDelegated: "/api/bots/delegated/correct",
   updatePolicy: "/api/bots/policy/update",
   inbox: "/api/bots/inbox",
+  submitDelivery: "/api/bots/delivery/submit",
+  listProofs: "/api/bots/proofs",
+  getProofDiff: "/api/bots/proofs/diff",
+  openPreview: "/api/bots/preview/open",
+  wakePreview: "/api/bots/preview/wake",
 };
 
 export const BOT_RUNTIME_TARGETS = ["local", "cloud"] as const;
@@ -476,6 +487,7 @@ export interface GetBotResponse {
   readonly tasks: readonly BotTask[];
   readonly decisionCards: readonly BotDecisionCardView[];
   readonly delegatedAnswers: readonly BotDelegatedAnswer[];
+  readonly proofs: readonly BotDeliveryProof[];
   readonly activeTurn: ActiveBotTurn | null;
 }
 
@@ -486,6 +498,7 @@ export const getBotResponseSchema: z.ZodType<GetBotResponse> = z.object({
   tasks: z.array(botTaskSchema),
   decisionCards: z.array(botDecisionCardViewSchema),
   delegatedAnswers: z.array(botDelegatedAnswerSchema),
+  proofs: z.array(botDeliveryProofSchema),
   activeTurn: activeBotTurnSchema.nullable(),
 });
 
@@ -815,6 +828,20 @@ export const updateBotPolicyResponseSchema: z.ZodType<UpdateBotPolicyResponse> =
   bot: botSummarySchema,
 });
 
+export interface SubmitDeliveryProofResponse {
+  readonly proof: BotDeliveryProof;
+  readonly card: BotDecisionCardView;
+  readonly task: BotTask;
+  readonly bot: BotSummary;
+}
+
+export const submitDeliveryProofResponseSchema: z.ZodType<SubmitDeliveryProofResponse> = z.object({
+  proof: botDeliveryProofSchema,
+  card: botDecisionCardViewSchema,
+  task: botTaskSchema,
+  bot: botSummarySchema,
+});
+
 export interface BotInboxResponse {
   readonly environmentId: string;
   readonly revision: number;
@@ -900,6 +927,13 @@ export type BotStreamEvent =
       readonly bot: BotSummary;
     }
   | {
+      readonly kind: "proof_updated";
+      readonly revision: number;
+      readonly botId: string;
+      readonly proof: BotDeliveryProof;
+      readonly bot: BotSummary;
+    }
+  | {
       readonly kind: "bot_deleted";
       readonly revision: number;
       readonly botId: string;
@@ -971,6 +1005,13 @@ export const botStreamEventSchema: z.ZodType<BotStreamEvent> = z.discriminatedUn
     botId: botIdSchema,
     delegatedAnswer: botDelegatedAnswerSchema,
     updatedItem: botConversationItemSchema.optional(),
+    bot: botSummarySchema,
+  }),
+  z.object({
+    kind: z.literal("proof_updated"),
+    revision: z.number().int().nonnegative(),
+    botId: botIdSchema,
+    proof: botDeliveryProofSchema,
     bot: botSummarySchema,
   }),
   z.object({

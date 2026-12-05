@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   botDecisionCardViewSchema,
   createDefaultBotGuardrails,
+  formatDeliveryElapsed,
   formatWorkedDuration,
   guardrailDecisionAnswerSchema,
   projectBotTasksToInbox,
@@ -23,7 +24,9 @@ import {
   type BotDecisionCardView,
   type BotDecisionKind,
   type BotDelegatedAnswer,
+  type BotDeliveryProof,
   type BotGuardrailRule,
+  type BotLivePreviewSpec,
   type BotStreamEvent,
   type BotSummary,
   type BotTask,
@@ -41,13 +44,17 @@ import {
   type ReplyDecisionCardRequest,
   type ReplyDecisionCardResponse,
   type SettingDecisionPayload,
+  type SubmitDeliveryProofRequest,
+  type SubmitDeliveryProofResponse,
   type UpdateBotPolicyRequest,
   type UpdateBotTaskRequest,
   type UpdateBotTaskResponse,
 } from "../contract.ts";
 import { evaluateRunInterruption } from "../domain/guardrails.ts";
+import type { BotProofStore } from "../infrastructure/bot-proof-store.ts";
 import type { BotStore } from "../infrastructure/bot-store.ts";
 import type { BotRunRow, BotTaskStore } from "../infrastructure/bot-task-store.ts";
+import { captureWorktreeDiff } from "../infrastructure/git-diff-capture.ts";
 import type { BotRunPort } from "./bot-run-port.ts";
 
 export interface OpenDecisionCardInput {
@@ -81,6 +88,7 @@ export interface BotTaskOrchestratorDeps {
   readonly environmentId: string;
   readonly store: BotStore;
   readonly taskStore: BotTaskStore;
+  readonly proofStore: BotProofStore;
   readonly decisionStore: DecisionCardStore;
   readonly runPort?: BotRunPort | undefined;
   readonly now: () => number;
@@ -98,6 +106,16 @@ export interface BotTaskOrchestrator {
   listTasks(botId?: string): BotTask[];
   listDecisionCards(botId: string): BotDecisionCardView[];
   listDelegatedAnswers(botId: string): BotDelegatedAnswer[];
+  listDeliveryProofs(botId: string, taskId?: string): BotDeliveryProof[];
+  getDeliveryProof(proofId: string): BotDeliveryProof | undefined;
+  submitDeliveryProof(input: SubmitDeliveryProofRequest): SubmitDeliveryProofResponse;
+  updateProofPreviewState(
+    botId: string,
+    proofId: string,
+    patch: Partial<BotLivePreviewSpec>,
+  ):
+    | { readonly proof: BotDeliveryProof; readonly card?: BotDecisionCardView | undefined }
+    | undefined;
   listInboxEntries(): BotTaskInboxEntry[];
   createTask(input: CreateBotTaskRequest): Promise<CreateBotTaskResponse>;
   updateTask(input: UpdateBotTaskRequest): Promise<UpdateBotTaskResponse | undefined>;
@@ -278,6 +296,301 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
 
   function listDelegatedAnswers(botId: string): BotDelegatedAnswer[] {
     return deps.taskStore.listDelegatedAnswers(botId);
+  }
+
+  function listDeliveryProofs(botId: string, taskId?: string): BotDeliveryProof[] {
+    return deps.proofStore.listProofs(botId, taskId);
+  }
+
+  function getDeliveryProof(proofId: string): BotDeliveryProof | undefined {
+    return deps.proofStore.getProof(proofId);
+  }
+
+  function submitDeliveryProof(input: SubmitDeliveryProofRequest): SubmitDeliveryProofResponse {
+    const bot = deps.store.getBot(input.botId);
+    if (!bot) throw new Error(`Bot "${input.botId}" not found.`);
+    const task = deps.taskStore.getTask(input.taskId);
+    if (!task || task.botId !== input.botId) {
+      throw new Error(`Task "${input.taskId}" not found for Bot "${input.botId}".`);
+    }
+
+    const timestamp = deps.now();
+    const elapsedMs = input.elapsedMs ?? Math.max(1_000, timestamp - task.createdAt);
+    const files = input.files ?? [];
+    const computedAdd = files.reduce((sum, file) => sum + file.add, 0);
+    const computedDel = files.reduce((sum, file) => sum + file.del, 0);
+    const additions = input.additions ?? computedAdd;
+    const deletions = input.deletions ?? computedDel;
+    const totalFiles = input.totalFiles ?? files.length;
+    const criteria = input.criteria ?? task.acceptanceCriteria;
+    const checks = input.checks ?? [];
+    const media = input.media ?? [];
+    const preview: BotLivePreviewSpec = input.preview ?? {
+      state: "unavailable",
+      note: "No runnable web service configured for this task",
+    };
+    const terminalRef = input.terminalRef ?? task.activeTerminal;
+    const title = input.title ?? task.title;
+    const prUrl = input.prUrl ?? task.prUrl;
+    const prLabel = input.prLabel ?? task.prLabel;
+
+    // Supersede any earlier pending Delivery card for the same task ("new commits since, awaiting next delivery").
+    const pendingCards = deps.decisionStore.list({ scopeId: input.botId, status: "pending" });
+    for (const pending of pendingCards) {
+      if (pending.kind !== "delivery") continue;
+      const ids = extractTaskIds(pending.payload);
+      if (ids.taskId !== task.id) continue;
+      expireDecisionCard(
+        input.botId,
+        pending.id,
+        "Stale request · new commits since, awaiting next delivery",
+      );
+    }
+
+    const proofId = `proof_${randomUUID().slice(0, 12)}`;
+    const cardFiles: NonNullable<DeliveryDecisionPayload["files"]>[number][] = [];
+    for (const file of files.slice(0, 20)) {
+      const entry: {
+        path: string;
+        add: number;
+        del: number;
+        status: "modified" | "added" | "deleted" | "renamed" | "binary" | "oversized";
+        binary?: boolean;
+        oversized?: boolean;
+      } = {
+        path: file.path,
+        add: file.add,
+        del: file.del,
+        status: file.status,
+      };
+      if (file.binary !== undefined) entry.binary = file.binary;
+      if (file.oversized !== undefined) entry.oversized = file.oversized;
+      cardFiles.push(entry);
+    }
+    const payload: DeliveryDecisionPayload = {
+      proofId,
+      taskId: task.id,
+      taskNumber: task.number,
+      ...(input.runId !== undefined && { runId: input.runId }),
+      title,
+      elapsedLabel: formatDeliveryElapsed(elapsedMs),
+      additions,
+      deletions,
+      summary: input.summary,
+      criteria,
+      checks,
+      ...(media.length > 0 && { media }),
+      previewState: preview.state,
+      ...(preview.title !== undefined && { previewTitle: preview.title }),
+      ...(preview.note !== undefined && { previewNote: preview.note }),
+      ...(cardFiles.length > 0 && { files: cardFiles }),
+      totalFiles,
+      ...(prUrl !== undefined && { prUrl }),
+      ...(prLabel !== undefined && { prLabel }),
+      ...(terminalRef !== undefined && { terminalRef }),
+    };
+
+    const intentHash = computeIntentHash({
+      kind: "delivery",
+      intentKey: `${task.id}:delivery:${proofId}`,
+    });
+
+    const txRes = deps.store.sqlite.transaction((tx) => {
+      const insertedProof = deps.proofStore.insertProof(
+        {
+          id: proofId,
+          botId: input.botId,
+          taskId: task.id,
+          taskNumber: task.number,
+          ...(input.runId !== undefined && { runId: input.runId }),
+          title,
+          elapsedMs,
+          additions,
+          deletions,
+          summary: input.summary,
+          criteria,
+          checks,
+          media,
+          preview,
+          files,
+          totalFiles,
+          ...(prUrl !== undefined && { prUrl }),
+          ...(prLabel !== undefined && { prLabel }),
+          ...(terminalRef !== undefined && { terminalRef }),
+          now: timestamp,
+        },
+        tx,
+      );
+
+      const createdCard = deps.decisionStore.create(
+        {
+          scopeId: input.botId,
+          kind: "delivery",
+          intentHash,
+          payload,
+          now: timestamp,
+        },
+        tx,
+      );
+
+      const linkedProof =
+        deps.proofStore.attachCardId(insertedProof.id, createdCard.card.id, timestamp, tx) ??
+        insertedProof;
+
+      const updatedTask = deps.taskStore.updateTask(
+        task.id,
+        {
+          status: "needs_you",
+          waitingReason: null,
+          acceptanceCriteria: criteria,
+          ...(prUrl !== undefined && { prUrl }),
+          ...(prLabel !== undefined && { prLabel }),
+          updatedAt: timestamp,
+        },
+        tx,
+      );
+      if (!updatedTask) throw new Error(`Task "${task.id}" missing during delivery proof commit.`);
+
+      const view = toDecisionCardView(createdCard.card, staleReasons);
+      const appended = deps.store.appendItem(
+        input.botId,
+        {
+          kind: "decision_card",
+          id: `item_${randomUUID().slice(0, 12)}`,
+          cardId: view.id,
+          taskId: task.id,
+          taskNumber: task.number,
+          createdAt: timestamp,
+        },
+        {
+          preview: truncatePreview(`To review #${task.number}: ${title}`),
+          activityAt: timestamp,
+        },
+        tx,
+      );
+      deps.taskStore.syncBotTaskCounts(input.botId, tx);
+      const updatedBot = deps.store.getBot(input.botId, tx);
+      if (!updatedBot) throw new Error(`Bot "${input.botId}" missing after delivery proof commit.`);
+
+      return {
+        proof: linkedProof,
+        card: view,
+        item: appended.item,
+        task: updatedTask,
+        bot: updatedBot,
+      };
+    });
+
+    deps.emit({
+      kind: "conversation_item",
+      revision: deps.nextRev(),
+      botId: input.botId,
+      item: txRes.item,
+    });
+    deps.emit({
+      kind: "proof_updated",
+      revision: deps.nextRev(),
+      botId: input.botId,
+      proof: txRes.proof,
+      bot: txRes.bot,
+    });
+    deps.emit({
+      kind: "decision_card_updated",
+      revision: deps.nextRev(),
+      botId: input.botId,
+      card: txRes.card,
+      bot: txRes.bot,
+    });
+    deps.emit({
+      kind: "task_updated",
+      revision: deps.nextRev(),
+      botId: input.botId,
+      task: txRes.task,
+      bot: txRes.bot,
+    });
+    deps.emit({
+      kind: "bots_updated",
+      revision: deps.nextRev(),
+      bots: deps.listBots(),
+    });
+
+    return {
+      proof: txRes.proof,
+      card: txRes.card,
+      task: txRes.task,
+      bot: txRes.bot,
+    };
+  }
+
+  function updateProofPreviewState(
+    botId: string,
+    proofId: string,
+    patch: Partial<BotLivePreviewSpec>,
+  ):
+    | { readonly proof: BotDeliveryProof; readonly card?: BotDecisionCardView | undefined }
+    | undefined {
+    const existing = deps.proofStore.getProof(proofId);
+    if (!existing || existing.botId !== botId) return undefined;
+    const timestamp = deps.now();
+    const nextPreview: BotLivePreviewSpec = {
+      ...existing.preview,
+      ...patch,
+    };
+
+    const txRes = deps.store.sqlite.transaction((tx) => {
+      const updatedProof = deps.proofStore.updatePreview(proofId, nextPreview, timestamp, tx);
+      if (!updatedProof) return undefined;
+
+      let updatedCardView: BotDecisionCardView | undefined;
+      if (updatedProof.cardId) {
+        const card = deps.decisionStore.get(updatedProof.cardId, tx);
+        if (card && card.kind === "delivery" && card.status === "pending") {
+          const currentPayload = toDecisionCardView(card, staleReasons);
+          if (currentPayload.kind === "delivery") {
+            const nextPayload: DeliveryDecisionPayload = {
+              ...currentPayload.payload,
+              previewState: nextPreview.state,
+              ...(nextPreview.title !== undefined && { previewTitle: nextPreview.title }),
+              ...(nextPreview.note !== undefined && { previewNote: nextPreview.note }),
+            };
+            tx.run(
+              "UPDATE bot_decision_cards SET payload_json = ?, updated_at = ? WHERE id = ?",
+              JSON.stringify(nextPayload),
+              timestamp,
+              card.id,
+            );
+            const reloaded = deps.decisionStore.get(card.id, tx);
+            if (reloaded) {
+              updatedCardView = toDecisionCardView(reloaded, staleReasons);
+            }
+          }
+        }
+      }
+      const bot = deps.store.getBot(botId, tx);
+      return bot ? { proof: updatedProof, card: updatedCardView, bot } : undefined;
+    });
+
+    if (!txRes) return undefined;
+    deps.emit({
+      kind: "proof_updated",
+      revision: deps.nextRev(),
+      botId,
+      proof: txRes.proof,
+      bot: txRes.bot,
+    });
+    if (txRes.card) {
+      deps.emit({
+        kind: "decision_card_updated",
+        revision: deps.nextRev(),
+        botId,
+        card: txRes.card,
+        bot: txRes.bot,
+      });
+    }
+    return {
+      proof: txRes.proof,
+      ...(txRes.card !== undefined && { card: txRes.card }),
+    };
   }
 
   function listInboxEntries(): BotTaskInboxEntry[] {
@@ -674,9 +987,33 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
       }
 
       deps.taskStore.syncBotTaskCounts(input.botId, tx);
+      let changeFeedbackItem: BotConversationItem | undefined;
+      if (view.kind === "delivery" && view.answer?.decision === "request_changes") {
+        const turnId = `turn_${randomUUID().slice(0, 12)}`;
+        const appended = deps.store.appendItem(
+          input.botId,
+          {
+            kind: "user_message",
+            id: `item_${randomUUID().slice(0, 12)}`,
+            turnId,
+            text: view.answer.note,
+            replyToCardId: view.id,
+            ...(view.taskNumber !== undefined && { replyToTaskNumber: view.taskNumber }),
+            replyToTitle: defaultDecisionTitle(view),
+            createdAt: timestamp,
+          },
+          {
+            preview: truncatePreview(view.answer.note),
+            markRead: true,
+            activityAt: timestamp,
+          },
+          tx,
+        );
+        changeFeedbackItem = appended.item;
+      }
       const bot = deps.store.getBot(input.botId, tx);
       if (!bot) return { ok: false as const, reason: "not_found" as const };
-      return { ok: true as const, card: view, bot, task: updatedTask };
+      return { ok: true as const, card: view, bot, task: updatedTask, changeFeedbackItem };
     });
 
     if (!txResult.ok) {
@@ -701,7 +1038,16 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
       return txResult;
     }
 
-    const { card, bot, task } = txResult;
+    const { card, bot, task, changeFeedbackItem } = txResult;
+
+    if (changeFeedbackItem) {
+      deps.emit({
+        kind: "conversation_item",
+        revision: deps.nextRev(),
+        botId: input.botId,
+        item: changeFeedbackItem,
+      });
+    }
 
     // Broadcast settlement immediately so every other connected device collapses the card via CAS.
     deps.emit({
@@ -727,7 +1073,41 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
     });
 
     // Route the settled decision back to the task's active Run (best-effort post-commit side effect).
-    if (deps.runPort) {
+    if (card.kind === "delivery" && card.answer?.decision === "request_changes") {
+      const terminal = card.payload.terminalRef ?? task?.activeTerminal;
+      const prefix =
+        card.taskNumber !== undefined
+          ? `Changes requested on #${card.taskNumber}: `
+          : "Changes requested: ";
+      const feedbackLine = `${prefix}${card.answer.note}`;
+      let deliveredToRun = false;
+      if (terminal && deps.runPort) {
+        const sent = await deps.runPort
+          .sendRunInput({ terminal, text: feedbackLine, pressEnter: true })
+          .catch(() => ({ sent: false }));
+        deliveredToRun = sent.sent;
+      }
+      if (!deliveredToRun && task && deps.runPort) {
+        const started = await startRunForTask(task.id).catch(() => undefined);
+        if (started?.task.activeTerminal) {
+          const sent = await deps.runPort
+            .sendRunInput({
+              terminal: started.task.activeTerminal,
+              text: feedbackLine,
+              pressEnter: true,
+            })
+            .catch(() => ({ sent: false }));
+          deliveredToRun = sent.sent;
+        }
+      }
+      if (!deliveredToRun && deps.onFallbackBrainMessage) {
+        await deps.onFallbackBrainMessage({
+          botId: input.botId,
+          text: feedbackLine,
+          operationId: `req_changes_${card.id}_${card.version}`,
+        });
+      }
+    } else if (deps.runPort) {
       const terminal =
         (card.kind === "question" ||
         card.kind === "guardrail" ||
@@ -1128,6 +1508,49 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
     if (!task) return;
 
     const now = deps.now();
+    // Capture read-only git changes when the run operated inside a git worktree with uncommitted edits.
+    const capturedDiff = run.worktreePath
+      ? await captureWorktreeDiff(run.worktreePath).catch(() => undefined)
+      : undefined;
+
+    if (capturedDiff && capturedDiff.totalFiles > 0) {
+      deps.taskStore.updateRun(run.id, {
+        status: "succeeded",
+        finishedAt: now,
+        ...(summary !== undefined && { exitSummary: summary }),
+      });
+      const terminalRef = {
+        environmentId: deps.environmentId,
+        coreId: run.coreId,
+        address: run.terminalAddress,
+        ...(run.spaceId !== undefined && { spaceId: run.spaceId }),
+      };
+      submitDeliveryProof({
+        botId: task.botId,
+        taskId: task.id,
+        runId: run.id,
+        title: task.title,
+        elapsedMs: Math.max(1_000, now - task.createdAt),
+        summary: [
+          summary?.trim() || `Completed work on ${task.title}`,
+          `Changed ${capturedDiff.totalFiles} ${capturedDiff.totalFiles === 1 ? "file" : "files"} (+${capturedDiff.additions} −${capturedDiff.deletions})`,
+        ],
+        criteria: task.acceptanceCriteria,
+        checks: ["Changes captured"],
+        media: [],
+        preview: {
+          state: "unavailable",
+          note: "No live preview server detected for this task",
+        },
+        files: capturedDiff.files,
+        additions: capturedDiff.additions,
+        deletions: capturedDiff.deletions,
+        totalFiles: capturedDiff.totalFiles,
+        terminalRef,
+      });
+      return;
+    }
+
     const updated = deps.store.sqlite.transaction((tx) => {
       deps.taskStore.updateRun(
         run.id,
@@ -1195,6 +1618,10 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
     listTasks,
     listDecisionCards,
     listDelegatedAnswers,
+    listDeliveryProofs,
+    getDeliveryProof,
+    submitDeliveryProof,
+    updateProofPreviewState,
     listInboxEntries,
     createTask,
     updateTask,

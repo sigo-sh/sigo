@@ -8,6 +8,7 @@ import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications
 import type { TerminalTarget } from "@sigo/terminals/server";
 
 import type { AccountLinker } from "./account-link.ts";
+import type { LivePreviewBroker } from "./live-preview.ts";
 import type { Onboarding } from "./onboarding.ts";
 import type { OwnerAccessOptions } from "./owner-access.ts";
 import type { WorkbenchAccess, WorkbenchOptions } from "./workbench.ts";
@@ -45,6 +46,8 @@ export interface ApiOptions extends WorkbenchOptions {
   issueTicket: OwnerAccessOptions["issueTicket"];
   /** Authoritative Bot domain service backed by `bots.sqlite`, `SOUL.md`/`MEMORY.md`, and `BrainEnginePort`. */
   bots: BotService;
+  /** Authenticated Live Preview grant & proxy broker for Delivery evidence previews (SIGO-373). */
+  livePreview: LivePreviewBroker;
 }
 
 /** Local owner: session exchanged with local credentials by the local browser or desktop main process; full permissions, shown as "This computer" when taking control. */

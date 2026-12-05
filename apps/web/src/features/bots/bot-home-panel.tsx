@@ -1,8 +1,11 @@
 import {
   formatBotRelativeTime,
+  formatDeliveryMaterialsSummary,
   formatTaskWaitingTag,
   groupBotTasksForHome,
   type BotAutonomyLevel,
+  type BotDecisionCardView,
+  type BotDeliveryProof,
   type BotDocument,
   type BotDocumentKind,
   type BotSummary,
@@ -14,6 +17,9 @@ import {
   ChevronRight,
   Circle,
   FileText,
+  GitPullRequest,
+  Image,
+  Lock,
   Pause,
   Play,
   Settings,
@@ -41,6 +47,9 @@ import { useNow } from "../workbench/use-now.ts";
 
 type HomeTab = "tasks" | "materials";
 
+const EMPTY_DECISION_CARDS: readonly BotDecisionCardView[] = [];
+const EMPTY_PROOFS: readonly BotDeliveryProof[] = [];
+
 const AUTONOMY_OPTIONS: readonly {
   readonly id: BotAutonomyLevel;
   readonly label: string;
@@ -65,10 +74,12 @@ const AUTONOMY_OPTIONS: readonly {
 
 function TaskRow({
   task,
+  pendingKind,
   first,
   onSelect,
 }: {
   task: BotTask;
+  pendingKind?: BotDecisionCardView["kind"] | undefined;
   first: boolean;
   onSelect: (taskId: string) => void;
 }) {
@@ -76,7 +87,15 @@ function TaskRow({
     task.status === "waiting"
       ? formatTaskWaitingTag(task.waitingReason)
       : task.status === "needs_you"
-        ? "Needs you"
+        ? pendingKind === "delivery"
+          ? "To review"
+          : pendingKind === "guardrail"
+            ? "Guardrail"
+            : pendingKind === "error"
+              ? "Failed"
+              : pendingKind === "question"
+                ? "Question"
+                : "Needs you"
         : undefined;
 
   return (
@@ -118,6 +137,8 @@ function TaskRow({
 export function BotHomePanel({
   bot,
   tasks,
+  decisionCards = EMPTY_DECISION_CARDS,
+  proofs = EMPTY_PROOFS,
   documents,
   savingDocument,
   updatingBot,
@@ -125,6 +146,9 @@ export function BotHomePanel({
   deletingBot,
   onClose,
   onSelectTask,
+  onOpenProofDiff,
+  onOpenProofMedia,
+  onOpenProofPreview,
   onSaveDocument,
   onTogglePause,
   onUpdateAutonomy,
@@ -132,6 +156,8 @@ export function BotHomePanel({
 }: {
   bot: BotSummary;
   tasks: readonly BotTask[];
+  decisionCards?: readonly BotDecisionCardView[];
+  proofs?: readonly BotDeliveryProof[];
   documents: readonly BotDocument[];
   savingDocument: boolean;
   updatingBot: boolean;
@@ -139,6 +165,9 @@ export function BotHomePanel({
   deletingBot: boolean;
   onClose: () => void;
   onSelectTask: (taskId: string) => void;
+  onOpenProofDiff?: (proof: BotDeliveryProof) => void;
+  onOpenProofMedia?: (proof: BotDeliveryProof) => void;
+  onOpenProofPreview?: (proof: BotDeliveryProof) => void;
   onSaveDocument: (kind: BotDocumentKind, content: string) => Promise<void>;
   onTogglePause: () => void;
   onUpdateAutonomy: (level: BotAutonomyLevel) => void;
@@ -165,11 +194,54 @@ export function BotHomePanel({
           : "Local environment";
 
   const groups = groupBotTasksForHome(tasks);
+  const pendingKindByTaskId = new Map<string, BotDecisionCardView["kind"]>();
+  for (const card of decisionCards) {
+    if (card.status === "pending" && card.taskId && !pendingKindByTaskId.has(card.taskId)) {
+      pendingKindByTaskId.set(card.taskId, card.kind);
+    }
+  }
   const taskSections = [
     { id: "needs_you", label: "Needs you", items: groups.needsYou },
     { id: "in_progress", label: "In progress", items: groups.inProgress },
     { id: "planned", label: "Planned", items: groups.planned },
   ].filter((section) => section.items.length > 0);
+
+  const deliveryMaterials = proofs.flatMap((proof) => {
+    const ago = formatBotRelativeTime(proof.createdAt, now);
+    const items: Array<{
+      readonly id: string;
+      readonly kind: "pr" | "preview" | "media";
+      readonly title: string;
+      readonly meta: string;
+      readonly proof: BotDeliveryProof;
+    }> = [];
+    items.push({
+      id: `${proof.id}:pr`,
+      kind: "pr",
+      title: proof.prLabel ? `${proof.prLabel} ${proof.title}` : proof.title,
+      meta: `#${proof.taskNumber} · ${ago}`,
+      proof,
+    });
+    if (proof.preview.state !== "unavailable") {
+      items.push({
+        id: `${proof.id}:preview`,
+        kind: "preview",
+        title: proof.preview.title ?? `Live preview #${proof.taskNumber}`,
+        meta: `#${proof.taskNumber} · ${proof.preview.environmentKind === "cloud" ? "cloud environment" : "local environment"}`,
+        proof,
+      });
+    }
+    if (proof.media.length > 0) {
+      items.push({
+        id: `${proof.id}:media`,
+        kind: "media",
+        title: formatDeliveryMaterialsSummary(proof),
+        meta: `#${proof.taskNumber} · ${ago}`,
+        proof,
+      });
+    }
+    return items;
+  });
 
   const activeDocument = editingKind
     ? documents.find((doc) => doc.kind === editingKind)
@@ -431,7 +503,13 @@ export function BotHomePanel({
                 </h3>
                 <div className="overflow-hidden rounded-card bg-fill-regular">
                   {section.items.map((task, idx) => (
-                    <TaskRow key={task.id} task={task} first={idx === 0} onSelect={onSelectTask} />
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      pendingKind={pendingKindByTaskId.get(task.id)}
+                      first={idx === 0}
+                      onSelect={onSelectTask}
+                    />
                   ))}
                 </div>
               </section>
@@ -463,34 +541,80 @@ export function BotHomePanel({
             )}
           </div>
         ) : (
-          <section aria-label="Rules and memory" className="flex flex-col gap-1.5">
-            <h3 className="m-0 px-1 text-body font-bold text-fg">Rules and memory</h3>
-            <div className="overflow-hidden rounded-card bg-fill-regular">
-              {documents.map((doc, index) => (
-                <button
-                  key={doc.kind}
-                  type="button"
-                  data-slot="bot-material-row"
-                  data-doc-kind={doc.kind}
-                  onClick={() => openEditor(doc)}
-                  className={cn(
-                    "flex h-12 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 text-left text-fg transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus",
-                    index > 0 && "border-t border-line-hair",
-                  )}
-                >
-                  <span className="grid size-7 flex-none place-items-center rounded-tile bg-surface-card text-fg-muted">
-                    <FileText aria-hidden="true" className="size-3.5" />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-mono text-label font-medium text-fg">
-                      {doc.fileName}
+          <div className="flex flex-col gap-4.5">
+            {deliveryMaterials.length > 0 && (
+              <section
+                aria-label="Delivery evidence"
+                data-slot="bot-materials-delivery"
+                className="flex flex-col gap-1.5"
+              >
+                <h3 className="m-0 px-1 text-body font-bold text-fg">Delivery evidence</h3>
+                <div className="overflow-hidden rounded-card bg-fill-regular">
+                  {deliveryMaterials.map((item, index) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-slot="bot-delivery-material-row"
+                      data-material-kind={item.kind}
+                      data-proof-id={item.proof.id}
+                      onClick={() => {
+                        if (item.kind === "preview") onOpenProofPreview?.(item.proof);
+                        else if (item.kind === "media") onOpenProofMedia?.(item.proof);
+                        else onOpenProofDiff?.(item.proof);
+                      }}
+                      className={cn(
+                        "flex h-12 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 text-left text-fg transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus",
+                        index > 0 && "border-t border-line-hair",
+                      )}
+                    >
+                      <span className="grid size-7 flex-none place-items-center rounded-tile bg-surface-card text-fg-muted">
+                        {item.kind === "preview" ? (
+                          <Lock aria-hidden="true" className="size-3.5" />
+                        ) : item.kind === "media" ? (
+                          <Image aria-hidden="true" className="size-3.5" />
+                        ) : (
+                          <GitPullRequest aria-hidden="true" className="size-3.5" />
+                        )}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-body text-fg">{item.title}</span>
+                        <span className="truncate text-caption text-fg-subtle">{item.meta}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section aria-label="Rules and memory" className="flex flex-col gap-1.5">
+              <h3 className="m-0 px-1 text-body font-bold text-fg">Rules and memory</h3>
+              <div className="overflow-hidden rounded-card bg-fill-regular">
+                {documents.map((doc, index) => (
+                  <button
+                    key={doc.kind}
+                    type="button"
+                    data-slot="bot-material-row"
+                    data-doc-kind={doc.kind}
+                    onClick={() => openEditor(doc)}
+                    className={cn(
+                      "flex h-12 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 text-left text-fg transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus",
+                      index > 0 && "border-t border-line-hair",
+                    )}
+                  >
+                    <span className="grid size-7 flex-none place-items-center rounded-tile bg-surface-card text-fg-muted">
+                      <FileText aria-hidden="true" className="size-3.5" />
                     </span>
-                    <span className="truncate text-caption text-fg-subtle">{docMeta(doc)}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-mono text-label font-medium text-fg">
+                        {doc.fileName}
+                      </span>
+                      <span className="truncate text-caption text-fg-subtle">{docMeta(doc)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
         )}
       </div>
 
