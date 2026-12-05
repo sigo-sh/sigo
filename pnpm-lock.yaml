@@ -28,6 +28,9 @@ importers:
       '@sigo/accounts':
         specifier: workspace:*
         version: link:contexts/accounts
+      '@sigo/keymap':
+        specifier: workspace:*
+        version: link:packages/keymap
       '@sigo/relay':
         specifier: workspace:*
         version: link:contexts/relay

@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import type { ShortcutOverride } from "@sigo/keymap";
 
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite } from "./account-fixture.ts";
@@ -17,6 +18,7 @@ import {
   seedTerminalKeyboardCalibration,
   withPreferenceLock,
 } from "./terminal-keyboard-fixture.ts";
+import { webKeyboardExpectationsFor } from "./web-keyboard-expectations.ts";
 
 const sidebarBinding = {
   action: "toggle-sidebar",
@@ -96,6 +98,7 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     });
     await page.goto(new URL("?settings=keyboard", local.href).href);
     const { platform, key } = await configKey(page, "web");
+    const keyboard = await webKeyboardExpectationsFor(page);
     const original = await rawPreferences(page, key);
 
     const downloaded = page.waitForEvent("download");
@@ -124,7 +127,15 @@ test("Web 下载备份、取消和拒绝零变更，解决冲突后整份应用�
     const { opener, dialog, apply } = await openImport(page);
     await chooseBackup(page, changed);
     await expect(dialog.getByText("Unknown action; disabled.")).toBeVisible();
-    await expect(dialog.getByText("Conflicting actions: Search terminal")).toBeVisible();
+    // Conflict copy follows the platform keymap (PC platforms also conflict with Split right / Split down defaults).
+    const conflicts = keyboard.conflictNames("toggle-sidebar", [
+      sidebarBinding,
+      { ...sidebarBinding, action: "terminal-search" },
+    ] as ShortcutOverride[]);
+    expect(conflicts).toContain("Search terminal");
+    await expect(
+      dialog.getByText(`Conflicting actions: ${conflicts.join(", ")}`, { exact: true }),
+    ).toBeVisible();
     await expect(apply).toBeDisabled();
     await snapshotPreview(page, dialog, testInfo, browserName);
     await dialog.getByRole("button", { name: "Cancel" }).press("Escape");

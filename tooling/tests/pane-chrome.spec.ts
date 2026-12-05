@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { webKeyboardExpectationsFor } from "./web-keyboard-expectations.ts";
 
 // G3 (SIGO-104): Pane header chrome (status icon, title, agent name, cols x rows, control capsule) and waiting-for-reply bar.
 // Expectations come from independent sources: agent name and state are reported by the probe via OSC 7501, grid dimensions come from `hc get`, layout is written directly to
@@ -156,11 +157,14 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await inboxToggle.click();
   await expect(sidebar.getByLabel("2 items need you")).toBeVisible();
   await inboxToggle.click();
+  // The Next hint follows the platform keymap: PC Web has no next-attention chord, so the hint is absent there.
+  const nextHint = (await webKeyboardExpectationsFor(page)).hint("next-attention");
   for (const frame of [ask, plain]) {
     const bar = frame.locator('[data-slot="pane-attention"]');
     await expect(bar).toContainText(/^Waiting for reply · (just now|\d+ min)/);
     await expect(bar).toContainText("1 more needs you");
-    await expect(bar.locator("kbd")).toHaveText(/^(⌘J|Ctrl\+J) Next$/);
+    if (nextHint) await expect(bar.locator("kbd")).toHaveText(`${nextHint} Next`);
+    else await expect(bar.locator("kbd")).toHaveCount(0);
   }
 
   // Plain transitions to In progress: its reply bar disappears, ask's bar drops "more need", and collapsed badge updates to 1.
