@@ -8,7 +8,13 @@ import {
 } from "@sigo/notifications/contract";
 import { expect, test } from "vitest";
 
-import { INBOX_LINK, isInboxLink } from "./inbox/inbox-link.ts";
+import {
+  INBOX_LINK,
+  INBOX_NEEDS_YOU_LINK,
+  isInboxLink,
+  isInboxNeedsYouLink,
+  parseInboxLink,
+} from "./inbox/inbox-link.ts";
 
 // Live Activity spans the TS contract, the main app native module, and the Widget Extension; verify they stay in sync.
 const root = resolve(import.meta.dirname, "..");
@@ -47,4 +53,15 @@ test("只有 sigo://inbox 被当作打开 Inbox", () => {
   expect(isInboxLink("https://inbox")).toBe(false);
   expect(isInboxLink("sigo://terminal?x=1")).toBe(false);
   expect(isInboxLink("not a url")).toBe(false);
+});
+
+test("Bots Live Activity links to Inbox Needs you group and renders Bots summary in Swift Widget", () => {
+  expect(widget).toContain(`URL(string: "${INBOX_NEEDS_YOU_LINK}")`);
+  expect(widget).toContain("BotsLockScreenView");
+  expect(widget).toContain("tasks running");
+  expect(widget).toContain("need you");
+  expect(isInboxNeedsYouLink(INBOX_NEEDS_YOU_LINK)).toBe(true);
+  expect(parseInboxLink(INBOX_NEEDS_YOU_LINK)).toEqual({ group: "attention" });
+  expect(parseInboxLink(INBOX_LINK)).toEqual({});
+  expect(parseInboxLink("sigo://inbox?group=other")).toBeNull();
 });

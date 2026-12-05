@@ -1457,9 +1457,18 @@
         "scene": "bots"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/mobile/src/live-activity.ts#useLiveActivitySync"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "Manifest target points to useLiveActivitySync for data registration while visual Lock Screen and Dynamic Island rendering lives in apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift#SigoLiveActivityWidget ('Bots · N tasks running · M need you', linking to sigo://inbox?group=attention)",
+          "why": "Follows IOSLockScreen scene=terminal convention; zero-migration encrypted front projection reuses SigoLiveActivityAttributes without exposing Bot names to the relay",
+          "ticket": "SIGO-378"
+        }
+      ]
     },
     {
       "board": "IOSTerminal",
@@ -1544,9 +1553,18 @@
         "requestMode": "options|terminal"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/mobile/src/inbox/mobile-queue-screen.tsx#MobileQueueScreen"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "Queue covers Bot Question (inline quick options), Guardrail/Delivery ('View' opens full-screen inspection), and terminal Attention requests with skip and completion summary",
+          "why": "SIGO-378 integrates BotTask Decision cards into the 'Handle one by one' queue while preserving terminal fallback",
+          "ticket": "SIGO-378"
+        }
+      ]
     },
     {
       "board": "IOSChanges",
@@ -2789,9 +2807,18 @@
         "state": "open"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/mobile/src/ui/patterns/bot-decision-card/BotDecisionCard.tsx#BotDecisionCard"
+      },
+      "fixture": "mobile-gallery:BotDecisionCard",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Guardrail action section uses 'Pending action' heading instead of 'Will run' to avoid exposing the internal term Run in user-facing copy",
+          "why": "GLOSSARY.md and ADR-0029 prohibit exposing Run in user-facing UI, matching desktop BotDecisionCard",
+          "ticket": "SIGO-378"
+        }
+      ]
     },
     {
       "board": "BotDecisionCard",
@@ -2801,8 +2828,11 @@
         "state": "resolved|resolvedElsewhere|stale"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/mobile/src/ui/patterns/bot-decision-card/BotDecisionCard.tsx#BotDecisionCard"
+      },
+      "fixture": "mobile-gallery:BotDecisionCard",
+      "status": "implemented",
       "deviations": []
     },
     {
@@ -2814,8 +2844,11 @@
         "preview": "ready|unavailable|asleep"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/mobile/src/ui/patterns/bot-decision-card/BotDecisionCard.tsx#BotDecisionCard"
+      },
+      "fixture": "mobile-gallery:BotDecisionCard",
+      "status": "implemented",
       "deviations": []
     },
     {
@@ -3015,9 +3048,18 @@
         "bots": "empty|populated|localOffline|quotaExhausted"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/mobile/src/bots/bots-list-screen.tsx#BotsListScreen"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Supports empty, populated, paused, offline, and quota-exhausted desaturated row states; live offline read-snapshot hydration and quota exhaustion ledger wiring land in SIGO-379",
+          "why": "Stage 6 (SIGO-379) owns encrypted R2 read-snapshot offline browsing and Cloud quota enforcement",
+          "ticket": "SIGO-378"
+        }
+      ]
     },
     {
       "board": "IOSBotsList",
@@ -3026,8 +3068,11 @@
         "bots": "empty|populated"
       },
       "platform": "android",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/mobile/src/bots/bots-list-screen.tsx#BotsListScreen"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
       "deviations": []
     },
     {
@@ -3038,8 +3083,11 @@
         "voice": "idle"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/mobile/src/bots/bot-chat-screen.tsx#BotChatScreen"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
       "deviations": []
     },
     {
@@ -3050,9 +3098,18 @@
         "voice": "recording|transcribed"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/mobile/src/bots/bot-chat-screen.tsx#BotChatScreen"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Hold-to-dictate mic button implements full recording/cancel/transcribed draft-box state machine via optional native SigoVoiceDictation bridge, falling back to an explicit device-unavailable notice when native speech recognition is not linked",
+          "why": "Speech recognition requires native iOS SFSpeechRecognizer / Android SpeechRecognizer entitlements verified on device",
+          "ticket": "SIGO-378"
+        }
+      ]
     },
     {
       "board": "IOSBotChat",
@@ -3060,8 +3117,11 @@
         "page": "card"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/mobile/src/bots/bot-decision-screen.tsx#BotDecisionScreen"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
       "deviations": []
     }
   ]

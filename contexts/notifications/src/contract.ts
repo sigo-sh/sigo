@@ -89,10 +89,56 @@ export type PushContentState = (typeof PUSH_CONTENT_STATES)[number];
  */
 export const PUSH_REQUEST_CATEGORY = "sigo.request";
 
+/** Four Bot push categories (Decision 0053): guardrail (time-sensitive), delivery (awaiting review), error, and question. */
+export const BOT_PUSH_CATEGORIES = ["guardrail", "delivery", "error", "question"] as const;
+export type BotPushCategory = (typeof BOT_PUSH_CATEGORIES)[number];
+
 /**
- * Plaintext sealed inside a push: delivery ID, state, title, question text, and trailing lines. `thread` is an opaque terminal identifier
- * used to group notifications from the same terminal. `request` is present only for Needs you (and its replacement `handled`) to support lock-screen quick reply;
- * `collapse` is an opaque replacement key for the same request: used as `collapseId` on iOS and notification tag on Android to replace the original notification once handled elsewhere.
+ * Lock-screen quick-reply category restricted solely to Bot `question` cards (Decision 0053).
+ * Guardrail, delivery, and error notifications must never carry lock-screen approval or quick-reply actions.
+ */
+export const PUSH_BOT_QUESTION_CATEGORY = "sigo.bot.question";
+
+export interface BotPushOption {
+  key: string;
+  label: string;
+}
+
+export const botPushOptionSchema: z.ZodType<BotPushOption> = z.object({
+  key: z.string().min(1).max(32),
+  label: z.string().min(1).max(120),
+});
+
+export interface BotPushTarget {
+  environmentId: string;
+  botId: string;
+  botName: string;
+  cardId: string;
+  cardVersion: number;
+  taskId?: string | undefined;
+  taskNumber?: number | undefined;
+  category: BotPushCategory;
+  /** Quick-reply options populated ONLY for `question` cards. */
+  options?: BotPushOption[] | undefined;
+}
+
+export const botPushTargetSchema: z.ZodType<BotPushTarget> = z.object({
+  environmentId: z.string().min(1),
+  botId: z.string().min(1),
+  botName: z.string().min(1),
+  cardId: z.string().min(1),
+  cardVersion: z.number().int().min(0),
+  taskId: z.string().min(1).optional(),
+  taskNumber: z.number().int().min(1).optional(),
+  category: z.enum(BOT_PUSH_CATEGORIES),
+  options: z.array(botPushOptionSchema).max(3).optional(),
+});
+
+/**
+ * Plaintext sealed inside a push: delivery ID, state, title, question text, and trailing lines. `thread` is an opaque terminal or Bot identifier
+ * used to group notifications. `request` is present only for terminal Needs you (and its replacement `handled`) to support lock-screen quick reply;
+ * `bot` is present for Bot DecisionCard alerts (guardrail, delivery, error, question);
+ * `collapse` is an opaque replacement key for the same request/card: used as `collapseId` on iOS and notification tag on Android to replace the original notification once handled elsewhere.
  */
 export interface PushContent {
   deliveryId: string;
@@ -103,6 +149,7 @@ export interface PushContent {
   thread: string;
   request: InboxRequest | null;
   collapse: string | null;
+  bot?: BotPushTarget | null | undefined;
 }
 
 export const pushContentSchema: z.ZodType<PushContent> = z.object({
@@ -115,6 +162,8 @@ export const pushContentSchema: z.ZodType<PushContent> = z.object({
   // Pushes prior to SIGO-80 omit these two fields.
   request: inboxRequestSchema.nullable().default(null),
   collapse: z.string().max(64).nullable().default(null),
+  // Pushes prior to SIGO-378 omit `bot`.
+  bot: botPushTargetSchema.nullable().default(null),
 });
 
 const STATE_LABELS: Record<PushContentState, string> = {
@@ -124,12 +173,22 @@ const STATE_LABELS: Record<PushContentState, string> = {
   handled: "Handled elsewhere",
 };
 
+const BOT_CATEGORY_LABELS: Record<BotPushCategory, string> = {
+  guardrail: "Guardrail awaiting approval",
+  delivery: "Delivery awaiting review",
+  error: "Task failed",
+  question: "Question",
+};
+
 /** Decrypted alert title and body; the Swift implementation in the iOS extension matches this exact format. */
 export function pushAlertText(content: PushContent): { title: string; body: string } {
   if (content.state === "handled") return { title: content.title, body: STATE_LABELS.handled };
+  const fallback = content.bot
+    ? BOT_CATEGORY_LABELS[content.bot.category]
+    : STATE_LABELS[content.state];
   return {
     title: content.title,
-    body: [content.message?.trim() || STATE_LABELS[content.state], ...content.tail].join("\n"),
+    body: [content.message?.trim() || fallback, ...content.tail].join("\n"),
   };
 }
 
@@ -307,7 +366,9 @@ export const sealedPushMessageSchema: z.ZodObject<{
     z.ZodEnum<{ "time-sensitive": "time-sensitive"; active: "active"; passive: "passive" }>
   >;
   badge: z.ZodOptional<z.ZodNumber>;
-  categoryId: z.ZodOptional<z.ZodLiteral<"sigo.request">>;
+  categoryId: z.ZodOptional<
+    z.ZodEnum<{ "sigo.request": "sigo.request"; "sigo.bot.question": "sigo.bot.question" }>
+  >;
   collapseId: z.ZodOptional<z.ZodString>;
 }> = z
   .object({
@@ -323,7 +384,7 @@ export const sealedPushMessageSchema: z.ZodObject<{
     mutableContent: z.literal(true).optional(),
     interruptionLevel: z.enum(["time-sensitive", "active", "passive"]).optional(),
     badge: z.number().int().min(0).max(9999).optional(),
-    categoryId: z.literal(PUSH_REQUEST_CATEGORY).optional(),
+    categoryId: z.enum([PUSH_REQUEST_CATEGORY, PUSH_BOT_QUESTION_CATEGORY]).optional(),
     collapseId: z
       .string()
       .regex(/^[A-Za-z0-9_-]{1,64}$/)
@@ -405,16 +466,36 @@ export function liveActivityAssociatedData(installation: string): string {
   return `Sigo live activity v1\n${installation}`;
 }
 
+/** Bot task summary sealed inside Live Activity for IOSLockScreen `scene=bots` (Decision 0053). */
+export interface LiveActivityBotSummary {
+  running: number;
+  waiting: number;
+}
+
 /** Leading Needs you item sealed inside Live Activity. Matches Swift-side decoding. */
 export interface LiveActivityFront {
   title: string;
   message: string | null;
+  bots?: LiveActivityBotSummary | undefined;
 }
 
 export const liveActivityFrontSchema: z.ZodType<LiveActivityFront> = z.object({
   title: z.string(),
   message: z.string().nullable(),
+  bots: z
+    .object({
+      running: z.number().int().min(0).max(9999),
+      waiting: z.number().int().min(0).max(9999),
+    })
+    .optional(),
 });
+
+/** Formats the canonical Bots Live Activity copy (`IOSLockScreen` `scene=bots`, Decision 0053). */
+export function formatBotLiveActivityText(running: number, waiting: number): string {
+  const tasksLabel = running === 1 ? "task" : "tasks";
+  const needLabel = waiting === 1 ? "needs" : "need";
+  return `Bots · ${running} ${tasksLabel} running · ${waiting} ${needLabel} you`;
+}
 
 /** Per-installation cap on the sealed leading item (base64): keeps total Live Activity push size within 4 KB. */
 export const MAX_SEALED_FRONT_LENGTH = 1024;

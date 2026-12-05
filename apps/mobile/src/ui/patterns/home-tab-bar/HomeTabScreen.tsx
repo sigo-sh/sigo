@@ -11,7 +11,11 @@ export function HomeTabScreen({ tab }: { readonly tab: HomeTabKey }) {
     <HomeTabBottomInsetContext value={Platform.OS === "ios" ? bottom : 0}>
       <View
         style={styles.fill}
-        className={tab === "spaces" ? "bg-surface-grouped" : "bg-surface-canvas"}
+        className={
+          tab === "spaces" || (tab === "bots" && Platform.OS === "ios")
+            ? "bg-surface-grouped"
+            : "bg-surface-canvas"
+        }
       >
         {context[tab]}
       </View>

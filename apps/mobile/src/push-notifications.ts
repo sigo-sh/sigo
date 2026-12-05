@@ -1,4 +1,5 @@
 import {
+  PUSH_BOT_QUESTION_CATEGORY,
   PUSH_REQUEST_CATEGORY,
   PUSH_UNREADABLE,
   pushAlertText,
@@ -42,7 +43,7 @@ import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
 import { liveActivityKey } from "./live-activity-key.ts";
-import { pushActions, stalePresented } from "./push-actions.ts";
+import { botQuestionActions, pushActions, stalePresented } from "./push-actions.ts";
 import { gatewayCredentialFor } from "./push-credential.ts";
 import { loadPreferences } from "./settings/preferences.ts";
 
@@ -87,9 +88,18 @@ function readComputer(stored: string | null) {
  */
 export const CONFIRM_ACTIONS_IN_APP = Platform.OS === "android" && Platform.Version < 31;
 
-/** Register notification categories for Needs you reminders (keys, reply, mark as read, snooze); overwriting is idempotent and safe to re-run. */
+/**
+ * Register notification categories for terminal Needs you reminders and Bot question quick replies.
+ * Bot guardrail, delivery, and error notifications deliberately have no action category so approval requires opening the app.
+ */
 export async function registerPushCategories(): Promise<void> {
-  await setNotificationCategoryAsync(PUSH_REQUEST_CATEGORY, pushActions(CONFIRM_ACTIONS_IN_APP));
+  await Promise.all([
+    setNotificationCategoryAsync(PUSH_REQUEST_CATEGORY, pushActions(CONFIRM_ACTIONS_IN_APP)),
+    setNotificationCategoryAsync(
+      PUSH_BOT_QUESTION_CATEGORY,
+      botQuestionActions(CONFIRM_ACTIONS_IN_APP),
+    ),
+  ]);
 }
 
 /** Register encrypted reminders with a computer under the account (via Relay, sharing the terminal viewing connection). */
@@ -202,6 +212,7 @@ export async function decodePush(data: unknown) {
     ...computer,
     target: { deliveryId: content.deliveryId },
     request: content.state === "blocked" ? content.request : null,
+    bot: content.state === "handled" ? null : (content.bot ?? null),
   };
 }
 
@@ -235,22 +246,30 @@ defineTask(PUSH_TASK, async ({ data, error }) => {
   if (!envelope) return;
   let text: { title: string; body: string } = PUSH_UNREADABLE;
   let collapse: string | null = null;
-  let blocked = false;
+  let categoryIdentifier: string | undefined;
   try {
     const { content } = await decryptPush(envelope);
     text = pushAlertText(content);
     collapse = content.collapse;
-    blocked = content.state === "blocked";
+    if (content.state !== "handled") {
+      if (content.bot) {
+        if (content.bot.category === "question") {
+          categoryIdentifier = PUSH_BOT_QUESTION_CATEGORY;
+        }
+      } else if (content.state === "blocked") {
+        categoryIdentifier = PUSH_REQUEST_CATEGORY;
+      }
+    }
   } catch {
     // Missing key or tampered content: keep the fallback prompt so the user re-registers on app open.
   }
-  // Use the collapse key as the tag for reminders of the same request so "handled elsewhere" replaces the original notification. Only Needs you carries action buttons.
+  // Use the collapse key as the tag for reminders of the same request so "handled elsewhere" replaces the original notification. Only Needs you and Bot questions carry action buttons.
   await scheduleNotificationAsync({
     ...(collapse && { identifier: collapse }),
     content: {
       ...text,
       data: envelope as Record<string, unknown>,
-      ...(blocked && { categoryIdentifier: PUSH_REQUEST_CATEGORY }),
+      ...(categoryIdentifier !== undefined && { categoryIdentifier }),
     },
     trigger: { channelId: "inbox" },
   });

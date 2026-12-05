@@ -2,6 +2,7 @@ import type { TerminalReference } from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import type { SelectedBotRef } from "../bots/bots-list-screen.tsx";
 import { HomeTabs, type HomeTab } from "../home-tabs.tsx";
 import type { InboxVerification, InlineQuickReply } from "../inbox/inbox-screen.tsx";
 import type { TerminalPlace } from "../terminal-link.ts";
@@ -25,6 +26,7 @@ export function AccountHome({
   service,
   split,
   selected,
+  selectedBot,
   viewed,
   onInlineReply,
   active,
@@ -37,6 +39,7 @@ export function AccountHome({
   verification,
   initialComputer,
   onOpenTerminal,
+  onOpenBot,
   onChangeService,
   onScan,
   onSignedIn,
@@ -46,6 +49,8 @@ export function AccountHome({
   split: boolean;
   /** Terminal highlighted in the sidebar. */
   selected: TerminalReference | undefined;
+  /** Bot highlighted in the iPad sidebar. */
+  selectedBot: SelectedBotRef | undefined;
   viewed: TerminalReference | undefined;
   /** Opens Quick reply inline in the right pane on wide windows. */
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
@@ -74,6 +79,8 @@ export function AccountHome({
     title?: string,
     place?: TerminalPlace,
   ) => void;
+  /** Open a Bot conversation (full-screen on phone, right pane on iPad). */
+  onOpenBot: (ref: SelectedBotRef, environmentName: string, online: boolean) => void;
   onChangeService: (service: URL) => void;
   /** "Scan QR code on computer" action on the welcome screen. */
   onScan: () => void;
@@ -124,6 +131,7 @@ export function AccountHome({
       service={service}
       split={split}
       selected={selected}
+      selectedBot={selectedBot}
       viewed={viewed}
       onInlineReply={onInlineReply}
       active={active}
@@ -133,6 +141,7 @@ export function AccountHome({
       onTab={onTab}
       verification={verification}
       openTerminal={(reference, title, place) => onOpenTerminal(reference, true, title, place)}
+      openBot={onOpenBot}
       showInSpaces={(opened) => {
         setConfirmingDevice(false);
         setComputer(opened);

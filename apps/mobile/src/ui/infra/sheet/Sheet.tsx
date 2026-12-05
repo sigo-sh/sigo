@@ -36,8 +36,8 @@ import {
 } from "./sheetScope.ts";
 import { sessionOf, type SheetController } from "./sheetSession.ts";
 
-/** Height detent: `content` = fit to content; `large` = fill available height with a scrollable list body. */
-export type SheetSize = "content" | "large";
+/** Height detent: `content` = fit to content; `large` = full height; `two-detent` = half/full screen with grabber (Bot home sheet). */
+export type SheetSize = "content" | "large" | "two-detent";
 export type SheetSurface = "plain" | "grouped";
 
 export interface SheetProps<T> {
@@ -52,6 +52,7 @@ export interface SheetProps<T> {
 
 const CONTENT_DETENTS = ["auto" as const];
 const LARGE_DETENTS = [1];
+const TWO_DETENTS = [0.55, 1];
 const LARGE_CONTENT_STYLE = { flex: 1 } as const;
 const HEADER_OPTIONS = { position: "absolute" } as const;
 const SCROLLABLE_OPTIONS = { topScrollEdgeEffect: "soft" } as const;
@@ -113,13 +114,17 @@ export function Sheet<T>({
   };
   const headerBackground = supportsLiquidGlass(Platform) ? "transparent" : colors.surfaceCanvas;
 
+  const detents =
+    size === "two-detent" ? TWO_DETENTS : size === "large" ? LARGE_DETENTS : CONTENT_DETENTS;
+  const fullHeight = size === "large" || size === "two-detent";
+
   return (
     <TrueSheet
       ref={sheetRef}
       testID={testID}
       dismissible={dismissible}
-      detents={size === "large" ? LARGE_DETENTS : CONTENT_DETENTS}
-      style={size === "large" ? LARGE_CONTENT_STYLE : undefined}
+      detents={detents}
+      style={fullHeight ? LARGE_CONTENT_STYLE : undefined}
       scrollableRef={scrollableRef as NonNullable<TrueSheetProps["scrollableRef"]>}
       scrollableOptions={SCROLLABLE_OPTIONS}
       header={
@@ -128,7 +133,7 @@ export function Sheet<T>({
         </SheetScopeContext>
       }
       headerOptions={HEADER_OPTIONS}
-      grabber={false}
+      grabber={size === "two-detent"}
       {...(Platform.OS === "android" && { backgroundColor: colors.surfaceCanvas })}
       backgroundStyle={{ backgroundColor: colors.surfaceCanvas }}
       onDidPresent={() => session.nativeDidPresent()}
@@ -139,8 +144,8 @@ export function Sheet<T>({
       <SheetScopeContext value={scope}>
         <SheetBodyBoundary key={presentation} onCaught={handleBoundaryError}>
           <View
-            className={size === "large" ? "flex-1 bg-surface-canvas" : "bg-surface-canvas"}
-            style={size === "large" ? undefined : { paddingBottom: SHEET_CONTENT_BOTTOM_PX }}
+            className={fullHeight ? "flex-1 bg-surface-canvas" : "bg-surface-canvas"}
+            style={fullHeight ? undefined : { paddingBottom: SHEET_CONTENT_BOTTOM_PX }}
           >
             {children}
           </View>

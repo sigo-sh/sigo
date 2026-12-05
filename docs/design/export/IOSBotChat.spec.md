@@ -24,9 +24,9 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| page=chat, sheet=none / half / full, voice=idle | ios | not-started | 0 |
-| page=chat, sheet=none, voice=recording / transcribed | ios | not-started | 0 |
-| page=card | ios | not-started | 0 |
+| page=chat, sheet=none / half / full, voice=idle | ios | implemented | 0 |
+| page=chat, sheet=none, voice=recording / transcribed | ios | partial | 1 |
+| page=card | ios | implemented | 0 |
 
 State screenshots (run `pnpm design:render IOSBotChat` into `docs/design/export/IOSBotChat/`, 2×, not committed):
 

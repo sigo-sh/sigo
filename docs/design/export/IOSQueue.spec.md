@@ -23,7 +23,7 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| step=request / done, requestMode=options / terminal | ios | not-started | 0 |
+| step=request / done, requestMode=options / terminal | ios | implemented | 1 |
 
 State screenshots (run `pnpm design:render IOSQueue` into `docs/design/export/IOSQueue/`, 2×, not committed):
 

@@ -12,10 +12,18 @@ private let appGroup = "group.sh.sigo.app"
 /// Matches the filename written by modules/live-activity/ios/LiveActivityModule.swift.
 private let keyFile = "live-activity-key.json"
 private let inboxURL = URL(string: "sigo://inbox")!
+/// Deep link into Inbox focused on the Needs you group when tapping the Bots Live Activity (Decision 0053).
+private let inboxNeedsYouURL = URL(string: "sigo://inbox?group=attention")!
+
+struct LiveActivityBotSummary: Decodable {
+  let running: Int
+  let waiting: Int
+}
 
 struct LiveActivityFront: Decodable {
   let title: String
   let message: String?
+  let bots: LiveActivityBotSummary?
 }
 
 enum FrontDecryption {
@@ -87,19 +95,73 @@ private struct LockScreenView: View {
   }
 }
 
+private struct BotsLockScreenView: View {
+  let bots: LiveActivityBotSummary
+
+  private var tasksLabel: String {
+    bots.running == 1 ? "task running" : "tasks running"
+  }
+
+  private var needLabel: String {
+    bots.waiting == 1 ? "needs you" : "need you"
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "circle.hexagongrid.fill")
+        .font(.title2)
+        .foregroundStyle(.purple)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Bots")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
+        HStack(spacing: 4) {
+          Text("\(bots.running)")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.blue)
+            .monospacedDigit()
+          Text("\(tasksLabel) ·")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+          Text("\(bots.waiting)")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.orange)
+            .monospacedDigit()
+          Text(needLabel)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+        }
+        .lineLimit(1)
+      }
+      Spacer()
+      Text("Live").font(.footnote).foregroundStyle(.tertiary)
+    }
+    .padding(16)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("Bots · \(bots.running) \(tasksLabel) · \(bots.waiting) \(needLabel)")
+  }
+}
+
 struct SigoLiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: SigoActivityAttributes.self) { context in
-      LockScreenView(
-        state: context.state,
-        front: FrontDecryption.open(
-          context.state.front, installation: context.attributes.installation)
-      )
+      let front = FrontDecryption.open(
+        context.state.front, installation: context.attributes.installation)
+      let botSummary = front?.bots.flatMap { ($0.running > 0 || $0.waiting > 0) ? $0 : nil }
+      Group {
+        if let botSummary {
+          BotsLockScreenView(bots: botSummary)
+            .widgetURL(inboxNeedsYouURL)
+        } else {
+          LockScreenView(state: context.state, front: front)
+            .widgetURL(inboxURL)
+        }
+      }
       .activityBackgroundTint(Color.black.opacity(0.55))
-      .widgetURL(inboxURL)
     } dynamicIsland: { context in
       let front = FrontDecryption.open(
         context.state.front, installation: context.attributes.installation)
+      let botSummary = front?.bots.flatMap { ($0.running > 0 || $0.waiting > 0) ? $0 : nil }
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           Count(value: context.state.waiting, label: "Needs you", color: .orange)
@@ -111,19 +173,26 @@ struct SigoLiveActivityWidget: Widget {
           Count(value: context.state.doneToday, label: "Done today", color: .green)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          if let front {
+          if let botSummary {
+            Text(
+              "Bots · \(botSummary.running) \(botSummary.running == 1 ? "task" : "tasks") running · \(botSummary.waiting) \(botSummary.waiting == 1 ? "needs" : "need") you"
+            )
+            .font(.footnote)
+            .lineLimit(2)
+          } else if let front {
             Text(front.message.map { "\(front.title): \($0)" } ?? front.title)
               .font(.footnote).lineLimit(2)
           }
         }
       } compactLeading: {
-        Image(systemName: "waveform.path.ecg").foregroundStyle(.orange)
+        Image(systemName: botSummary != nil ? "circle.hexagongrid.fill" : "waveform.path.ecg")
+          .foregroundStyle(.orange)
       } compactTrailing: {
         Text("\(context.state.waiting)").foregroundStyle(.orange).monospacedDigit()
       } minimal: {
         Text("\(context.state.waiting)").foregroundStyle(.orange).monospacedDigit()
       }
-      .widgetURL(inboxURL)
+      .widgetURL(botSummary != nil ? inboxNeedsYouURL : inboxURL)
     }
   }
 }

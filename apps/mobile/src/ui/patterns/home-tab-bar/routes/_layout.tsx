@@ -18,7 +18,7 @@ export default function HomeTabLayout() {
 
   // Keep native navigation in sync when push notifications, terminal back navigation, or "View in Spaces" switches tabs from the shell.
   useEffect(() => {
-    const target = selected === "spaces" ? "/spaces" : "/";
+    const target = selected === "bots" ? "/bots" : selected === "spaces" ? "/spaces" : "/";
     if (pathname !== target) router.navigate(target);
   }, [selected, pathname, router]);
 
@@ -38,7 +38,7 @@ export default function HomeTabLayout() {
         {items.map((item) => (
           <NativeTabs.Trigger
             key={item.key}
-            name={item.key === "inbox" ? "index" : "spaces"}
+            name={item.key === "inbox" ? "index" : item.key}
             testID={`tab-${item.key}`}
             accessibilityLabel={tabAccessibilityLabel(item)}
             disableAutomaticContentInsets={Platform.OS === "ios"}

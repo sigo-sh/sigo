@@ -30,11 +30,13 @@ import {
   usePushResponses,
   type PushInbox,
 } from "./app-signals.ts";
+import { BotChatScreen } from "./bots/bot-chat-screen.tsx";
+import type { SelectedBotRef } from "./bots/bots-list-screen.tsx";
 import { useEnvironmentProjection } from "./environment/environment-projection.ts";
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { HomeTab } from "./home-tabs.tsx";
-import { isInboxLink } from "./inbox/inbox-link.ts";
+import { parseInboxLink } from "./inbox/inbox-link.ts";
 import { useNow, type InboxVerification, type InlineQuickReply } from "./inbox/inbox-screen.tsx";
 import { terminalPlace } from "./inbox/inbox-view.ts";
 import { QuickReply } from "./inbox/quick-reply.tsx";
@@ -222,6 +224,13 @@ function MobileScreen() {
     focusManager.setFocused(foreground.active);
   }, [foreground.active]);
   const [link, setLink] = useState<TerminalLink>();
+  /** Active Bot conversation (full-screen on phone, right pane on iPad). */
+  const [activeBot, setActiveBot] = useState<{
+    readonly ref: SelectedBotRef;
+    readonly environmentName: string;
+    readonly online: boolean;
+  }>();
+  const now = useNow();
   /** Terminal title known at open time; deep links and cold-start restore lack a title and fall back to address. */
   const [linkTitle, setLinkTitle] = useState<string>();
   /** Working directory and computer name known at open time; header subtitle falls back to address · core when absent. */
@@ -269,6 +278,7 @@ function MobileScreen() {
     selected.current = true;
     // Reuse the existing link object when href matches so observation streams and take-control receipts are not recreated on reopening the same terminal (SIGO-202 A3).
     setLink((current) => reuseTerminalLink(current, next));
+    setActiveBot(undefined);
     setLinkTitle(title);
     setLinkPlace(place);
     setInlineReply(undefined);
@@ -284,18 +294,34 @@ function MobileScreen() {
       .catch(() => undefined);
   }
 
-  /** Tap notification: switch to the push's service, open Inbox, and verify that request first. */
-  function openPush({ service: pushService, environmentId, target, reply }: PushInbox) {
+  function selectBot(ref: SelectedBotRef, environmentName: string, online: boolean) {
+    selected.current = true;
+    setActiveBot({ ref, environmentName, online });
+    setInlineReply(undefined);
+    setOverlay(false);
+    setVerification(undefined);
+    push.dismiss();
+  }
+
+  /** Tap notification: switch to the push's service, open Bot conversation or Inbox verification. */
+  function openPush({ service: pushService, environmentId, target, reply, bot }: PushInbox) {
     if (service?.origin !== pushService.origin) serviceChoice.choose(pushService);
+    if (bot) {
+      setTab("bots");
+      selectBot({ environmentId: bot.environmentId, botId: bot.botId }, bot.botName, true);
+      return;
+    }
+    setActiveBot(undefined);
     setTab("inbox");
     setOverlay(true);
     setVerification(target && { environmentId, target, ...(reply && { reply }) });
   }
 
   function open(input: string, current: URL | undefined = service) {
-    // Tapped from lock-screen Live Activity: open Inbox (overlaying the terminal if one is open).
-    if (isInboxLink(input)) {
+    // Tapped from lock-screen Live Activity (`sigo://inbox` or `sigo://inbox?group=attention`): open Inbox.
+    if (parseInboxLink(input) !== null) {
       selected.current = true;
+      setActiveBot(undefined);
       setTab("inbox");
       setOverlay(true);
       return;
@@ -342,11 +368,17 @@ function MobileScreen() {
   useMobileBack({
     enabled: !layout.split,
     pairing: pairing !== undefined,
-    hasTerminal: link !== undefined,
+    hasTerminal: link !== undefined || activeBot !== undefined,
     overlay,
     onClosePairing: () => setPairing(undefined),
     onCloseOverlay: () => setOverlay(false),
     onOpenInbox: () => {
+      if (activeBot) {
+        setActiveBot(undefined);
+        setTab("bots");
+        setOverlay(true);
+        return;
+      }
       setTab("inbox");
       setOverlay(true);
     },
@@ -361,11 +393,13 @@ function MobileScreen() {
       />
     );
 
-  // Narrow window: when a terminal is open, home (Inbox / Spaces) overlays it; in split layout both panes are visible simultaneously with no overlay.
-  const showHome = !link || overlay;
-  const terminalVisible = layout.split ? !inlineReply : !overlay;
-  // In split layout, inline reply only covers the terminal view while keeping stream and input state; narrow windows pause the stream only when covered by home.
-  const terminalActive = layout.split || terminalVisible;
+  // Narrow window: when a terminal or Bot is open, home (Inbox / Bots / Spaces) overlays it; in split layout both panes are visible simultaneously with no overlay.
+  const hasDetail = link !== undefined || activeBot !== undefined;
+  const showHome = !hasDetail || overlay;
+  const botVisible = activeBot !== undefined && (layout.split ? !inlineReply : !overlay);
+  const terminalVisible = !botVisible && (layout.split ? !inlineReply : !overlay);
+  // In split layout, inline reply only covers the detail view while keeping stream and input state; narrow windows pause the stream only when covered by home.
+  const terminalActive = layout.split ? !activeBot : terminalVisible;
   // In split mode, Spaces polls only when expanded; in narrow windows, only when the Spaces tab overlays the terminal (reviewer N7, SIGO-195 review A9).
   const spacesActive = spacesPollingActive({
     foreground: foreground.active,
@@ -382,7 +416,8 @@ function MobileScreen() {
         key={`${service.origin}:${paired?.nonce ?? 0}`}
         service={service}
         split={layout.split}
-        selected={layout.split ? link?.reference : undefined}
+        selected={layout.split && !activeBot ? link?.reference : undefined}
+        selectedBot={layout.split ? activeBot?.ref : undefined}
         viewed={
           terminalVisible && link && viewed && sameTerminalReference(link.reference, viewed)
             ? viewed
@@ -401,6 +436,7 @@ function MobileScreen() {
         onScan={() => setPairing({})}
         onChangeService={serviceChoice.choose}
         onSignedIn={setSignedIn}
+        onOpenBot={selectBot}
         onOpenTerminal={(reference, viaInbox, title, place) =>
           selectLink(
             terminalLink(service, reference.environmentId, reference),
@@ -460,6 +496,38 @@ function MobileScreen() {
           }
           detail={
             <>
+              {activeBot && service && (
+                <View style={botVisible ? styles.screen : styles.hidden}>
+                  <BotChatScreen
+                    key={`${activeBot.ref.environmentId}:${activeBot.ref.botId}`}
+                    service={service}
+                    environmentId={activeBot.ref.environmentId}
+                    environmentName={activeBot.environmentName}
+                    online={activeBot.online}
+                    botId={activeBot.ref.botId}
+                    active={foreground.active && botVisible}
+                    tablet={layout.split}
+                    now={now}
+                    onBack={() => {
+                      setActiveBot(undefined);
+                      setTab("bots");
+                      setOverlay(true);
+                    }}
+                    onOpenTerminal={(reference, title) =>
+                      selectLink(
+                        terminalLink(service, reference.environmentId, reference),
+                        false,
+                        title,
+                      )
+                    }
+                    onDeleted={() => {
+                      setActiveBot(undefined);
+                      setTab("bots");
+                      setOverlay(true);
+                    }}
+                  />
+                </View>
+              )}
               {link && (
                 <View style={terminalVisible ? styles.screen : styles.hidden}>
                   <TerminalScreen
@@ -514,7 +582,7 @@ function MobileScreen() {
                   }
                 />
               )}
-              {layout.split && !link && !inlineReply && <NoTerminalSelected />}
+              {layout.split && !link && !activeBot && !inlineReply && <NoTerminalSelected />}
             </>
           }
         />

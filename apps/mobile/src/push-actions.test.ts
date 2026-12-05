@@ -3,7 +3,15 @@ import { NO_INBOX_MARK, type InboxEntry, type InboxRequest } from "@sigo/termina
 import { expect, test } from "vitest";
 
 import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
-import { PUSH_ACTION, pushActionIntent, pushActions, stalePresented } from "./push-actions.ts";
+import {
+  BOT_PUSH_ACTION,
+  PUSH_ACTION,
+  botPushActionIntent,
+  botQuestionActions,
+  pushActionIntent,
+  pushActions,
+  stalePresented,
+} from "./push-actions.ts";
 
 const request = (address: string, turn = 1): InboxRequest => ({
   reference: { environmentId: "mac", coreId: "core", address },
@@ -129,4 +137,64 @@ test("打开 App 时清掉已处理和 Inbox 里已经没有的请求，电脑�
     false,
     false,
   ]);
+});
+
+test("Bot lock-screen quick replies apply only to question cards and never to guardrail, delivery, or error", () => {
+  const actions = botQuestionActions(false);
+  expect(actions.map((action) => action.identifier)).toEqual([
+    BOT_PUSH_ACTION.option1,
+    BOT_PUSH_ACTION.option2,
+    BOT_PUSH_ACTION.reply,
+  ]);
+  for (const action of actions) {
+    expect(action.options).toEqual({ isAuthenticationRequired: true, opensAppToForeground: false });
+  }
+
+  const questionContent: PushContent = {
+    ...content("blocked", null),
+    bot: {
+      environmentId: "env-1",
+      botId: "bot-iris",
+      botName: "Iris",
+      cardId: "card-q",
+      cardVersion: 2,
+      category: "question",
+      options: [
+        { key: "1", label: "Fix together" },
+        { key: "2", label: "Ignore for now" },
+      ],
+    },
+  };
+  expect(botPushActionIntent(BOT_PUSH_ACTION.option1, questionContent)).toEqual({
+    kind: "bot_answer",
+    answer: { kind: "option", optionKey: "1", label: "Fix together" },
+  });
+  expect(botPushActionIntent(BOT_PUSH_ACTION.option2, questionContent)).toEqual({
+    kind: "bot_answer",
+    answer: { kind: "option", optionKey: "2", label: "Ignore for now" },
+  });
+  expect(
+    botPushActionIntent(BOT_PUSH_ACTION.reply, questionContent, "  Check Safari\nfirst "),
+  ).toEqual({
+    kind: "bot_answer",
+    answer: { kind: "text", text: "Check Safari first" },
+  });
+
+  for (const category of ["guardrail", "delivery", "error"] as const) {
+    const blocked: PushContent = {
+      ...content("blocked", null),
+      bot: {
+        environmentId: "env-1",
+        botId: "bot-iris",
+        botName: "Iris",
+        cardId: `card-${category}`,
+        cardVersion: 1,
+        category,
+      },
+    };
+    expect(botPushActionIntent(BOT_PUSH_ACTION.option1, blocked)).toEqual({ kind: "none" });
+    expect(botPushActionIntent(BOT_PUSH_ACTION.reply, blocked, "Approve")).toEqual({
+      kind: "none",
+    });
+  }
 });

@@ -1,4 +1,4 @@
-import type { InboxTarget } from "@sigo/notifications/contract";
+import type { BotPushTarget, InboxTarget } from "@sigo/notifications/contract";
 import type { InboxRequest } from "@sigo/terminals/contract";
 import * as Network from "expo-network";
 import {
@@ -12,7 +12,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState, Keyboard } from "react-native";
 
 import { flushPendingMarks, OPEN_QUICK_REPLY } from "./notification-actions.ts";
-import { pushActionIntent } from "./push-actions.ts";
+import { isBotQuestionAction, pushActionIntent } from "./push-actions.ts";
 import { CONFIRM_ACTIONS_IN_APP, decodePush } from "./push-notifications.ts";
 
 // System signals subscribed by the mobile shell: soft keyboard, foreground/background transitions, and notification taps.
@@ -98,6 +98,8 @@ export interface PushInbox {
   target?: InboxTarget;
   /** Opens the Quick reply view for this request (confirm keys, view expiration reason) instead of jumping straight to the terminal. */
   reply?: InboxRequest;
+  /** Bot DecisionCard carried by a Bot push notification (opens full-screen Decision card or Bot conversation). */
+  bot?: BotPushTarget;
 }
 
 /**
@@ -106,6 +108,7 @@ export interface PushInbox {
  */
 function opensInApp({ actionIdentifier, userText }: NotificationResponse) {
   if (actionIdentifier === DEFAULT_ACTION_IDENTIFIER) return true;
+  if (CONFIRM_ACTIONS_IN_APP && isBotQuestionAction(actionIdentifier)) return true;
   return CONFIRM_ACTIONS_IN_APP && pushActionIntent(actionIdentifier, userText).kind === "reply";
 }
 
@@ -146,9 +149,13 @@ export function usePushResponses(active: boolean, onOpen: (inbox: PushInbox) => 
       response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER || data?.[OPEN_QUICK_REPLY] === true;
     void decodePush(data)
       .then(
-        ({ request, ...decoded }) => {
+        ({ request, bot, ...decoded }) => {
           if (!current) return;
           setFailed(false);
+          if (bot) {
+            open({ ...decoded, bot });
+            return;
+          }
           open(toQuickReply && request ? { ...decoded, reply: request } : decoded);
         },
         () => {

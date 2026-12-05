@@ -13,7 +13,7 @@ export function spacesPollingActive({
   split: boolean;
   /** Whether the Spaces section is expanded on wide screens. */
   spacesOpen: boolean;
-  tab: "inbox" | "spaces";
+  tab: "inbox" | "bots" | "spaces";
   /** Narrow screens: whether home overlays the terminal. */
   showHome: boolean;
 }): boolean {

@@ -1,3 +1,4 @@
+import { answerDecisionCard } from "@sigo/bots/client";
 import { PUSH_PLACEHOLDER } from "@sigo/notifications/contract";
 import { requestIdentity, type InboxRequest } from "@sigo/terminals/contract";
 import { requireOptionalNativeModule } from "expo";
@@ -17,9 +18,10 @@ import {
 import { Platform } from "react-native";
 import { z } from "zod";
 
-import { markInboxEntry, replyInboxRequest } from "./environment-api.ts";
+import { createMobileBotTransport, markInboxEntry, replyInboxRequest } from "./environment-api.ts";
+import { mobileDeviceLabel } from "./environment/device-label.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
-import { pushActionIntent } from "./push-actions.ts";
+import { botPushActionIntent, isBotQuestionAction, pushActionIntent } from "./push-actions.ts";
 import {
   CONFIRM_ACTIONS_IN_APP,
   decryptPush,
@@ -191,9 +193,59 @@ async function reply(envelope: unknown, input: Parameters<typeof replyInboxReque
   }
 }
 
+async function replyBotQuestion(envelope: unknown, identifier: string, userText?: string) {
+  let decrypted;
+  try {
+    decrypted = await decryptPush(envelope);
+  } catch {
+    await notifyOutcome(envelope, PUSH_PLACEHOLDER.title, UNCONFIRMED, null);
+    return;
+  }
+  const { computer, content } = decrypted;
+  const intent = botPushActionIntent(identifier, content, userText);
+  const bot = content.bot;
+  if (intent.kind !== "bot_answer" || !bot) return;
+  try {
+    const transport = createMobileBotTransport(
+      relayConnectionFor(computer.service, computer.environmentId),
+    );
+    const result = await answerDecisionCard(
+      transport,
+      {
+        botId: bot.botId,
+        cardId: bot.cardId,
+        expectedVersion: bot.cardVersion,
+        answer: intent.answer,
+        deviceLabel: mobileDeviceLabel().name,
+      },
+      AbortSignal.timeout(REPLY_TIMEOUT_MS),
+    );
+    if (result.ok) return;
+    const staleBody =
+      result.reason === "expired"
+        ? "Not sent: this question has expired. Tap to open the Bot conversation."
+        : result.reason === "already_settled" || result.reason === "conflict"
+          ? result.card?.answeredBy
+            ? `Not sent: already handled on ${result.card.answeredBy}.`
+            : "Not sent: already handled elsewhere."
+          : "Not sent: this question is no longer active.";
+    await notifyOutcome(envelope, content.title, staleBody, content.collapse);
+  } catch {
+    await notifyOutcome(envelope, content.title, UNCONFIRMED, content.collapse);
+  }
+}
+
 /** Handle a background notification action; tapping the notification itself and actions requiring in-app confirmation are left to the UI. */
 async function handle(response: NotificationResponse) {
   const { actionIdentifier, userText, notification } = response;
+  if (isBotQuestionAction(actionIdentifier)) {
+    if (CONFIRM_ACTIONS_IN_APP) return;
+    const envelope = findEnvelope(notification.request.content.data);
+    if (!envelope) return;
+    await dismissNotificationAsync(notification.request.identifier).catch(() => undefined);
+    await replyBotQuestion(envelope, actionIdentifier, userText).catch(() => undefined);
+    return;
+  }
   const intent = pushActionIntent(actionIdentifier, userText);
   if (intent.kind === "none" || (intent.kind === "reply" && CONFIRM_ACTIONS_IN_APP)) return;
   const envelope = findEnvelope(notification.request.content.data);

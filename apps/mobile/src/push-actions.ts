@@ -1,3 +1,4 @@
+import type { QuestionDecisionAnswer } from "@sigo/bots/contract";
 import type { PushContent } from "@sigo/notifications/contract";
 import {
   sameInboxRequest,
@@ -69,6 +70,73 @@ export function pushActionIntent(identifier: string, userText?: string): PushAct
   if (identifier === PUSH_ACTION.read) return { kind: "mark", action: "read" };
   if (identifier === PUSH_ACTION.snooze) return { kind: "mark", action: "snooze" };
   return { kind: "none" };
+}
+
+/** Action identifiers on Bot `question` notifications (Decision 0053): lock-screen quick reply is allowed ONLY for questions. */
+export const BOT_PUSH_ACTION = {
+  option1: "sigo.bot.option.1",
+  option2: "sigo.bot.option.2",
+  reply: "sigo.bot.reply",
+} as const;
+
+/**
+ * Notification actions registered for `PUSH_BOT_QUESTION_CATEGORY` (`sigo.bot.question`).
+ * Guardrail, delivery, and error notifications deliberately have NO notification actions so high-risk approvals
+ * always require opening the full-screen Decision card inside the app.
+ */
+export function botQuestionActions(confirmInApp: boolean) {
+  const guarded = {
+    isAuthenticationRequired: true,
+    opensAppToForeground: confirmInApp,
+  };
+  return [
+    { identifier: BOT_PUSH_ACTION.option1, buttonTitle: "Option 1", options: guarded },
+    { identifier: BOT_PUSH_ACTION.option2, buttonTitle: "Option 2", options: guarded },
+    {
+      identifier: BOT_PUSH_ACTION.reply,
+      buttonTitle: "Reply…",
+      textInput: { submitButtonTitle: "Send", placeholder: "Reply to Bot…" },
+      options: guarded,
+    },
+  ];
+}
+
+/** Intent of a Bot lock-screen action: allowed ONLY for `question` cards; guardrail/delivery/error always resolve to `none`. */
+export type BotPushActionIntent =
+  | { kind: "bot_answer"; answer: QuestionDecisionAnswer }
+  | { kind: "none" };
+
+export function botPushActionIntent(
+  identifier: string,
+  content: PushContent,
+  userText?: string,
+): BotPushActionIntent {
+  const bot = content.bot;
+  if (!bot || bot.category !== "question" || content.state === "handled") {
+    return { kind: "none" };
+  }
+  if (identifier === BOT_PUSH_ACTION.option1 || identifier === BOT_PUSH_ACTION.option2) {
+    const index = identifier === BOT_PUSH_ACTION.option1 ? 0 : 1;
+    const option = bot.options?.[index];
+    if (!option) return { kind: "none" };
+    return {
+      kind: "bot_answer",
+      answer: { kind: "option", optionKey: option.key, label: option.label },
+    };
+  }
+  if (identifier === BOT_PUSH_ACTION.reply) {
+    const text = (userText ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+    return text ? { kind: "bot_answer", answer: { kind: "text", text } } : { kind: "none" };
+  }
+  return { kind: "none" };
+}
+
+export function isBotQuestionAction(identifier: string): boolean {
+  return (
+    identifier === BOT_PUSH_ACTION.option1 ||
+    identifier === BOT_PUSH_ACTION.option2 ||
+    identifier === BOT_PUSH_ACTION.reply
+  );
 }
 
 /**

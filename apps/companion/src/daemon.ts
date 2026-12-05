@@ -91,6 +91,7 @@ import {
 
 import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
+import { createBotPushSource } from "./bot-push-alerts.ts";
 import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
 import {
   createConnectorAwareBotResponder,
@@ -907,6 +908,7 @@ async function runCompanion(
       away: () => desktopAway !== false,
       tail: (reference, lines, signal) =>
         readTerminalTail(coreSessions, environmentId, reference, lines, signal),
+      bots: createBotPushSource(bots),
     },
     shutdown.signal,
   );
