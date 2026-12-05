@@ -4,7 +4,7 @@ component: apps/web/src/ui/bot-decision-card.tsx#BotDecisionCard
 
 # BotDecisionCard
 
-Unified interactive DecisionCard rendered inside Bot conversations, Inbox attention flows, and Queue mode (`Handle one by one`). Implements the `BotDecisionCard` design board and Decisions [0024](../../../../docs/design/decisions/0024-amber-attention-ring.md), [0050](../../../../docs/design/decisions/0050-bot-chat-and-cards.md), [0055](../../../../docs/design/decisions/0055-macos-native-style.md), and [0056](../../../../docs/design/decisions/0056-concentric-radius-scale.md).
+Unified interactive DecisionCard rendered inside Bot conversations, Inbox attention flows, and Queue mode (`Handle one by one`). Implements the `BotDecisionCard` design board and Decisions [0024](../../../../docs/design/decisions/0024-pane-needs-attention-ring.md), [0050](../../../../docs/design/decisions/0050-bot-chat-and-cards.md), [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md), and [0056](../../../../docs/design/decisions/0056-concentric-radius-scale.md).
 
 ## Structure
 
