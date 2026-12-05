@@ -12,6 +12,8 @@ export {
   type BotServiceOptions,
   type DefaultBotResponderRequest,
   type DefaultBotResponderStep,
+  type ExecuteSystemTurnRequest,
+  type ExecuteSystemTurnResponse,
   type PreprocessedUserMessage,
 } from "./application/bot-service.ts";
 export {

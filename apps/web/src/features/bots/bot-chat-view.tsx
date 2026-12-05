@@ -12,8 +12,10 @@ import { applySlashSkillSelection, slashSuggestionsForDraft } from "@sigo/skills
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BookMarked,
+  Check,
   CheckCircle2,
   ChevronRight,
+  Copy,
   MessageSquareReply,
   PanelRight,
   Pause,
@@ -36,6 +38,9 @@ import {
 import { ConnectServicesCardBody } from "../connectors/connect-services-card-body.tsx";
 import { ConnectedServicesSection } from "../connectors/connected-services-section.tsx";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { AutomationCardBody } from "../routines/automation-card-body.tsx";
+import { useBotRoutines } from "../routines/routines-api.ts";
+import { TriggersAndAutomationsSection } from "../routines/triggers-and-automations-section.tsx";
 import { useBotSkills } from "../skills/skills-api.ts";
 import { SlashSkillMenu } from "../skills/slash-skill-menu.tsx";
 import { terminalLink } from "../terminals/terminal-links.ts";
@@ -286,10 +291,16 @@ export function BotChatView({
   >(undefined);
   const [previewBusyProofId, setPreviewBusyProofId] = useState<string | null>(null);
   const [composerDraft, setComposerDraft] = useState("");
+  const [claimedWebhookUrl, setClaimedWebhookUrl] = useState<{
+    readonly title: string;
+    readonly url: string;
+    readonly copied: boolean;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow();
 
   const { skills } = useBotSkills(environmentId, botId);
+  const { claimProposalUrl, invalidate: invalidateRoutines } = useBotRoutines(environmentId, botId);
   const slashSuggestions = slashSuggestionsForDraft(composerDraft, skills);
 
   const {
@@ -413,6 +424,8 @@ export function BotChatView({
           if (!res.ok) {
             if (res.reason === "expired") {
               toast.error("This request has expired.");
+            } else if (res.reason === "conflict" && res.detail) {
+              toast.info(res.detail);
             } else if (res.reason === "already_settled" || res.reason === "conflict") {
               toast.info(
                 res.card?.answeredBy
@@ -422,6 +435,26 @@ export function BotChatView({
             } else {
               toast.error("Could not submit decision.");
             }
+            return;
+          }
+          if (
+            card.kind === "setting" &&
+            card.payload.settingKind === "automation" &&
+            "decision" in answer &&
+            answer.decision === "confirm"
+          ) {
+            invalidateRoutines();
+            claimProposalUrl.mutate(card.id, {
+              onSuccess(claimed) {
+                if (claimed.oneTimeWebhookUrl) {
+                  setClaimedWebhookUrl({
+                    title: card.payload.title,
+                    url: claimed.oneTimeWebhookUrl,
+                    copied: false,
+                  });
+                }
+              },
+            });
           }
         },
         onError() {
@@ -660,6 +693,8 @@ export function BotChatView({
                       details={card.payload.details}
                       disabled={card.status !== "pending"}
                     />
+                  ) : card.kind === "setting" && card.payload.settingKind === "automation" ? (
+                    <AutomationCardBody details={card.payload.details} />
                   ) : undefined;
                 const proofId = card.kind === "delivery" ? card.payload.proofId : undefined;
                 const deliveryMedia =
@@ -761,6 +796,55 @@ export function BotChatView({
 
         {/* Bottom composer or paused notice */}
         <div className="mx-auto flex w-full max-w-170 flex-none flex-col gap-2 px-8 pt-2 pb-5">
+          {claimedWebhookUrl && (
+            <div
+              data-slot="chat-one-time-webhook-url"
+              className="flex flex-col gap-2 rounded-card bg-status-attention-dim p-3 ring-1 ring-status-attention-ring"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-label font-semibold text-status-attention">
+                  One-time webhook URL ({claimedWebhookUrl.title})
+                </span>
+                <button
+                  type="button"
+                  aria-label="Dismiss one-time webhook URL"
+                  onClick={() => setClaimedWebhookUrl(null)}
+                  className="grid size-6 cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-muted hover:bg-fill-hover hover:text-fg"
+                >
+                  <X aria-hidden="true" className="size-3.5" />
+                </button>
+              </div>
+              <span className="text-caption text-fg-muted">
+                Shown once only and never echoed in chat. Copy it now before dismissing.
+              </span>
+              <div className="flex items-center gap-2">
+                <code
+                  data-slot="chat-one-time-webhook-url-value"
+                  className="min-w-0 flex-1 rounded-inner bg-surface-card px-2.5 py-1.5 font-mono text-caption break-all text-fg ring-1 ring-line-hair"
+                >
+                  {claimedWebhookUrl.url}
+                </code>
+                <Button
+                  type="button"
+                  size="small"
+                  variant="secondary"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(claimedWebhookUrl.url).then(() => {
+                      setClaimedWebhookUrl((prev) => (prev ? { ...prev, copied: true } : null));
+                      toast.success("Copied webhook URL.");
+                    });
+                  }}
+                >
+                  {claimedWebhookUrl.copied ? (
+                    <Check aria-hidden="true" className="size-3.5 text-status-done" />
+                  ) : (
+                    <Copy aria-hidden="true" className="size-3.5" />
+                  )}
+                  <span>{claimedWebhookUrl.copied ? "Copied" : "Copy"}</span>
+                </Button>
+              </div>
+            </div>
+          )}
           {replyingToCard && !isPaused && (
             <div
               data-slot="bot-reply-quote-bar"
@@ -856,6 +940,9 @@ export function BotChatView({
           onTogglePause={handleTogglePause}
           onUpdateAutonomy={handleUpdateAutonomy}
           onDelete={handleDelete}
+          triggersAndAutomationsSlot={
+            <TriggersAndAutomationsSection environmentId={environmentId} botId={bot.id} />
+          }
           connectedServicesSlot={
             <ConnectedServicesSection environmentId={environmentId} botId={bot.id} />
           }

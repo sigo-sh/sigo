@@ -42,6 +42,10 @@ interface Options {
    * only trust the Local owner (ADR-0014).
    */
   local: { port: number; origin: URL; tunnelKey: string };
+  /** Optional hook invoked once the Relay companion socket finishes challenge/proof handshake (`ready`). */
+  onReady?: ((send: (frame: string) => void) => void) | undefined;
+  /** Optional hook for non-tunnel control frames (such as `webhook:deliver ` sealed mailbox frames). Return true if handled. */
+  onControlFrame?: ((frame: string, send: (frame: string) => void) => boolean) | undefined;
 }
 
 const encoder = new TextEncoder();
@@ -282,6 +286,9 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         else if (data === RELAY_READY) {
           ready = true;
           accepted.resolve();
+          options.onReady?.((frame) => {
+            if (socket.readyState === WebSocket.OPEN) socket.send(frame);
+          });
         }
         return;
       }
@@ -295,6 +302,13 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
           pingSentAt = undefined;
           socket.send(RELAY_LATENCY + latency);
         }
+        return;
+      }
+      if (
+        options.onControlFrame?.(data, (frame) => {
+          if (socket.readyState === WebSocket.OPEN) socket.send(frame);
+        })
+      ) {
         return;
       }
       if (!isRelayId(data) || tunnels.has(data) || tunnels.size >= MAX_TUNNELS) return;

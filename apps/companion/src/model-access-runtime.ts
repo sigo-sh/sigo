@@ -83,13 +83,21 @@ export function syncCredentialsIntoBrainRegistry(
 export function resolveBotBrainModelRef(options: {
   readonly botId: string;
   readonly defaultModel: BrainModelRef;
+  readonly slot?: "brain" | "routineCheap" | undefined;
   readonly modelAccess: ModelAccessService;
   readonly registry: BrainProviderRegistryHandle;
   readonly explicitTestProvider: boolean;
   readonly hasLiveCliSubprocess: boolean;
 }): BrainModelRef {
-  const { botId, defaultModel, modelAccess, registry, explicitTestProvider, hasLiveCliSubprocess } =
-    options;
+  const {
+    botId,
+    defaultModel,
+    slot = "brain",
+    modelAccess,
+    registry,
+    explicitTestProvider,
+    hasLiveCliSubprocess,
+  } = options;
   const persistedBotSlot = modelAccess.store.getSlots(botId);
   const persistedEnvSlot = modelAccess.store.getSlots("environment");
   const activeSlot = persistedBotSlot ?? persistedEnvSlot;
@@ -100,9 +108,9 @@ export function resolveBotBrainModelRef(options: {
     return defaultModel;
   }
 
-  const target = activeSlot.brain;
+  const target = slot === "routineCheap" ? activeSlot.routineCheap : activeSlot.brain;
   if (target.mode === "byok_api" || target.mode === "custom_https") {
-    const resolution = modelAccess.resolveSlot("brain", botId);
+    const resolution = modelAccess.resolveSlot(slot, botId);
     if (!resolution.ok) {
       // Never silently fall back across billing modes: point at missing provider ID so the turn fails clearly.
       return {
@@ -126,7 +134,10 @@ export function resolveBotBrainModelRef(options: {
     if (hasLiveCliSubprocess && registry.hasProvider(adapterId)) {
       return { provider: adapterId, modelId: target.modelId };
     }
-    const resolution = modelAccess.resolveSlot("brain", botId);
+    if (explicitTestProvider) {
+      return defaultModel;
+    }
+    const resolution = modelAccess.resolveSlot(slot, botId);
     if (resolution.ok && registry.hasProvider(adapterId)) {
       return { provider: adapterId, modelId: target.modelId };
     }

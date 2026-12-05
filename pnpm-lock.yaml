@@ -94,6 +94,9 @@ importers:
       '@sigo/bots':
         specifier: workspace:*
         version: link:../../contexts/bots
+      '@sigo/cloud-environments':
+        specifier: workspace:*
+        version: link:../../contexts/cloud-environments
       '@sigo/connectors':
         specifier: workspace:*
         version: link:../../contexts/connectors
@@ -115,6 +118,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/routines':
+        specifier: workspace:*
+        version: link:../../contexts/routines
       '@sigo/skills':
         specifier: workspace:*
         version: link:../../contexts/skills
@@ -131,9 +137,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@sigo/cloud-environments':
-        specifier: workspace:*
-        version: link:../../contexts/cloud-environments
       '@sigo/hc-rpc':
         specifier: workspace:*
         version: link:../../packages/hc-rpc
@@ -482,6 +485,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/routines':
+        specifier: workspace:*
+        version: link:../../contexts/routines
       '@sigo/skills':
         specifier: workspace:*
         version: link:../../contexts/skills
@@ -828,6 +834,9 @@ importers:
       '@sigo/bot-tooling':
         specifier: workspace:*
         version: link:../../packages/bot-tooling
+      '@sigo/cloud-environments':
+        specifier: workspace:*
+        version: link:../cloud-environments
       '@sigo/relay':
         specifier: workspace:*
         version: link:../relay
