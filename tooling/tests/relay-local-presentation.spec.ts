@@ -151,10 +151,13 @@ const tabOf = (page: Page, name: string) =>
   page.getByRole("region", { name: "Tab bar" }).getByRole("tab", { name });
 
 async function sidebarRight(page: Page) {
-  // After revoke, the workbench may replace the entire page with a notice without a sidebar: don't wait for it to appear (boundingBox waits forever).
-  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-  const box = (await sidebar.count()) ? await sidebar.boundingBox({ timeout: 5000 }) : null;
-  return Math.ceil((box?.x ?? 0) + (box?.width ?? 0)) + 2;
+  // After revoke, the workbench may replace the entire page with a notice without a sidebar, possibly between two calls from the test
+  // process (counting it and then waiting on its box timed out when it went away in between). Read it once inside the page instead.
+  const right = await page.evaluate(() => {
+    const box = document.querySelector('aside[aria-label="Sidebar"]')?.getBoundingClientRect();
+    return (box?.x ?? 0) + (box?.width ?? 0);
+  });
+  return Math.ceil(right) + 2;
 }
 
 async function shownScene(page: Page): Promise<Scene | undefined> {
