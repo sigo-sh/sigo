@@ -141,9 +141,9 @@ async function startFakeRecoveryCore(
       coreId = next;
     },
     dropNextHello() {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      onDroppedHello = resolve;
-      return promise;
+      return new Promise<void>((resolve) => {
+        onDroppedHello = resolve;
+      });
     },
     helloCount() {
       return hellos;
