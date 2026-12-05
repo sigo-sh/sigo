@@ -8,6 +8,7 @@ import {
   type BotProofMedia,
   type BotTerminalRef,
 } from "@sigo/bots/contract";
+import { applySlashSkillSelection, slashSuggestionsForDraft } from "@sigo/skills/headless";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BookMarked,
@@ -33,6 +34,8 @@ import {
   toast,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { useBotSkills } from "../skills/skills-api.ts";
+import { SlashSkillMenu } from "../skills/slash-skill-menu.tsx";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
@@ -220,7 +223,7 @@ function ActivitySummaryRow({
                 data-slot={`activity-${entry.kind}`}
                 className="flex items-start gap-2"
               >
-                {entry.kind === "memory_receipt" ? (
+                {entry.kind === "memory_receipt" || entry.kind === "skill_receipt" ? (
                   <BookMarked
                     aria-hidden="true"
                     className="mt-0.5 size-3.5 flex-none text-accent"
@@ -280,8 +283,12 @@ export function BotChatView({
     | undefined
   >(undefined);
   const [previewBusyProofId, setPreviewBusyProofId] = useState<string | null>(null);
+  const [composerDraft, setComposerDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow();
+
+  const { skills } = useBotSkills(environmentId, botId);
+  const slashSuggestions = slashSuggestionsForDraft(composerDraft, skills);
 
   const {
     view,
@@ -791,15 +798,25 @@ export function BotChatView({
               </Button>
             </section>
           ) : (
-            <MessageComposer
-              label={`Message ${bot.name}`}
-              placeholder={
-                replyingToCard
-                  ? `Reply to ${replyingToCard.payload.title}…`
-                  : "Assign work, ask a follow-up, or say a settings change"
-              }
-              onSend={handleSend}
-            />
+            <div className="flex flex-col gap-1.5">
+              <SlashSkillMenu
+                suggestions={slashSuggestions}
+                onSelect={(skill) =>
+                  setComposerDraft(applySlashSkillSelection(skill.slug, composerDraft))
+                }
+              />
+              <MessageComposer
+                label={`Message ${bot.name}`}
+                value={composerDraft}
+                onValueChange={setComposerDraft}
+                placeholder={
+                  replyingToCard
+                    ? `Reply to ${replyingToCard.payload.title}…`
+                    : "Assign work, type / to invoke a skill, or say a settings change"
+                }
+                onSend={handleSend}
+              />
+            </div>
           )}
         </div>
       </main>

@@ -32,6 +32,19 @@ export const SigoToolWakeSignal: SignalToken<{ payload: Record<string, unknown> 
   schema: obj({ payload: map(unknown()) }),
 });
 
+/** Metadata delivered when a CapabilityGate parks a tool call for DecisionCard approval. */
+export interface GateDecisionParkedInfo {
+  readonly botId: string;
+  readonly taskId: string;
+  readonly callId: string;
+  readonly toolName: string;
+  readonly signalKey: string;
+  readonly kind: string;
+  readonly intentHash: string;
+  readonly payload: Record<string, unknown>;
+  readonly expiresAt?: number;
+}
+
 /** Callback invoked when a tool transitions into or out of a parked (`ToolPark`) state. */
 export interface ToolBridgeCallbacks {
   resolveBotId(conversationId: number): string;
@@ -45,6 +58,7 @@ export interface ToolBridgeCallbacks {
     readonly signalKey: string;
     readonly until?: number;
   }): Promise<void>;
+  onGateDecisionParked?(info: GateDecisionParkedInfo): Promise<void> | void;
   clearParked(taskId: string): Promise<void>;
 }
 
@@ -241,6 +255,17 @@ function toPiToolRegistration(
             taskId,
             signalKey,
             updatedAt: api.now(),
+          });
+          await options.callbacks.onGateDecisionParked?.({
+            botId,
+            taskId,
+            callId,
+            toolName: tool.name,
+            signalKey,
+            kind: decision.kind,
+            intentHash: decision.intentHash,
+            payload: decision.payload,
+            ...(decision.expiresAt !== undefined && { expiresAt: decision.expiresAt }),
           });
           return {
             kind: "sleep",

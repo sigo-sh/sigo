@@ -100,6 +100,10 @@ export interface BotTaskOrchestratorDeps {
     readonly text: string;
     readonly operationId: string;
   }) => Promise<void>;
+  readonly onDecisionSettled?: (
+    card: BotDecisionCardView,
+    answer: BotDecisionAnswer,
+  ) => Promise<void> | void;
 }
 
 export interface BotTaskOrchestrator {
@@ -1134,6 +1138,10 @@ export function createBotTaskOrchestrator(deps: BotTaskOrchestratorDeps): BotTas
           }
         }
       }
+    }
+
+    if (deps.onDecisionSettled) {
+      await deps.onDecisionSettled(card, input.answer);
     }
 
     return {

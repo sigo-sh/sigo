@@ -11,6 +11,10 @@ import { describe, expect, test, vi } from "vitest";
 import { BotHomePanel } from "./bot-home-panel.tsx";
 import { BotProofDiffDialog } from "./bot-proof-viewers.tsx";
 
+vi.mock("../skills/bot-skills-section.tsx", () => ({
+  BotSkillsSection: () => null,
+}));
+
 const sampleBot: BotSummary = {
   id: "bot_iris",
   environmentId: "env_local",

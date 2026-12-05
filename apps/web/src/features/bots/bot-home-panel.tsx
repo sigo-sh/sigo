@@ -43,6 +43,7 @@ import {
   cn,
   StatusDot,
 } from "../../ui/index.ts";
+import { BotSkillsSection } from "../skills/bot-skills-section.tsx";
 import { useNow } from "../workbench/use-now.ts";
 import { BotModelSettingsSection } from "./bot-model-settings.tsx";
 
@@ -619,6 +620,7 @@ export function BotHomePanel({
                 ))}
               </div>
             </section>
+            <BotSkillsSection environmentId={bot.environmentId} botId={bot.id} />
           </div>
         )}
       </div>

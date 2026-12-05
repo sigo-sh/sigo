@@ -222,6 +222,15 @@ export type BotActivityEntry =
       readonly summary: string;
       readonly terminalRef?: BotTerminalRef | undefined;
       readonly createdAt: number;
+    }
+  | {
+      readonly kind: "skill_receipt";
+      readonly id: string;
+      readonly summary: string;
+      readonly skillSlug: string;
+      readonly versionNumber: number;
+      readonly tainted: boolean;
+      readonly createdAt: number;
     };
 
 export const botActivityEntrySchema: z.ZodType<BotActivityEntry> = z.discriminatedUnion("kind", [
@@ -265,6 +274,15 @@ export const botActivityEntrySchema: z.ZodType<BotActivityEntry> = z.discriminat
     taskNumber: z.number().int().positive(),
     summary: z.string().min(1).max(400),
     terminalRef: botTerminalRefSchema.optional(),
+    createdAt: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal("skill_receipt"),
+    id: z.string().min(1).max(128),
+    summary: z.string().min(1).max(400),
+    skillSlug: z.string().min(1).max(64),
+    versionNumber: z.number().int().positive(),
+    tainted: z.boolean(),
     createdAt: z.number().int(),
   }),
 ]);
@@ -506,12 +524,15 @@ export interface SendBotMessageRequest {
   readonly botId: string;
   readonly text: string;
   readonly operationId: string;
+  /** Optional untrusted external source label (e.g., `"github:issue"`, `"webhook:sentry"`): wraps text in randomized nonce fence and marks turn tainted. */
+  readonly untrustedSource?: string | undefined;
 }
 
 export const sendBotMessageRequestSchema: z.ZodType<SendBotMessageRequest> = z.object({
   botId: botIdSchema,
   text: z.string().trim().min(1).max(32_000),
   operationId: z.string().min(1).max(128),
+  untrustedSource: z.string().trim().min(1).max(160).optional(),
 });
 
 export interface SendBotMessageResponse {

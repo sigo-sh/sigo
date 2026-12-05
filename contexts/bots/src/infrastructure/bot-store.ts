@@ -305,10 +305,12 @@ export interface BotStore {
       readonly botId: string;
       readonly operationId: string;
       readonly kind: "user" | "system";
+      readonly tainted?: boolean | undefined;
       readonly startedAt: number;
     },
     executor?: SqliteExecutor,
   ): BotTurnRecord;
+  markTurnTainted(turnId: string, executor?: SqliteExecutor): void;
   getTurnByOperationId(operationId: string, executor?: SqliteExecutor): BotTurnRecord | undefined;
   getRunningTurn(botId: string, executor?: SqliteExecutor): BotTurnRecord | undefined;
   incrementTurnSteering(turnId: string, executor?: SqliteExecutor): void;
@@ -548,6 +550,7 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
       readonly botId: string;
       readonly operationId: string;
       readonly kind: "user" | "system";
+      readonly tainted?: boolean | undefined;
       readonly startedAt: number;
     },
     executor?: SqliteExecutor,
@@ -555,16 +558,21 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
     const ex = execOf(executor);
     ex.run(
       `INSERT INTO bot_turns (id, bot_id, operation_id, kind, status, tainted, started_at, finished_at, steering_count)
-       VALUES (?, ?, ?, ?, 'running', 0, ?, NULL, 0)`,
+       VALUES (?, ?, ?, ?, 'running', ?, ?, NULL, 0)`,
       turn.id,
       turn.botId,
       turn.operationId,
       turn.kind,
+      turn.tainted ? 1 : 0,
       turn.startedAt,
     );
     const loaded = getTurnByOperationId(turn.operationId, ex);
     if (!loaded) throw new Error(`Inserted turn "${turn.id}" could not be reloaded.`);
     return loaded;
+  }
+
+  function markTurnTainted(turnId: string, executor?: SqliteExecutor): void {
+    execOf(executor).run("UPDATE bot_turns SET tainted = 1 WHERE id = ?", turnId);
   }
 
   function getTurnByOperationId(
@@ -812,6 +820,7 @@ export function createBotStore(sqlite: SqliteStore, files: BotFileStore): BotSto
     renameBot,
     recordDocumentSaved,
     insertTurn,
+    markTurnTainted,
     getTurnByOperationId,
     getRunningTurn,
     incrementTurnSteering,

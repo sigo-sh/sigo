@@ -13,6 +13,7 @@ import type {
   EnvironmentProjection,
   EnvironmentTerminalDelta,
 } from "@sigo/environment/server";
+import type { RunSkillMountResult } from "@sigo/skills/server";
 import { BOT_OWNED_TERMINAL_LABEL, HERDR_SEEN_LABEL } from "@sigo/terminals/contract";
 import { readTerminalTail } from "@sigo/terminals/server";
 import { z } from "zod";
@@ -115,6 +116,11 @@ export interface BotRunSupervisorOptions {
   readonly coreSessions: CoreSessions;
   readonly projection: EnvironmentProjection;
   readonly getBots: () => BotService | undefined;
+  readonly mountSkillsForRun?: (input: {
+    readonly botId: string;
+    readonly runId: string;
+    readonly workspaceRoot?: string | undefined;
+  }) => RunSkillMountResult;
   readonly onRunQuotaExhausted?: (event: {
     readonly botId: string;
     readonly taskId: string;
@@ -156,6 +162,14 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
     const shell = defaultLoginShell();
     const command = input.command ?? defaultCommandForDriver(input.agentDriver, input.title);
     const cwd = input.cwd?.trim() || homedir();
+    const skillMount = options.mountSkillsForRun?.({
+      botId: input.botId,
+      runId: input.runId,
+      workspaceRoot: cwd,
+    });
+    const shellCommand = skillMount
+      ? `export SIGO_SKILLS_DIR='${skillMount.mountDir.replaceAll("'", "'\\''")}'; ${command}`
+      : command;
     const terminalName = `#${input.taskNumber} ${input.title}`.slice(0, 100);
     const labels: Record<string, string> = {
       [BOT_OWNED_TERMINAL_LABEL]: input.botId,
@@ -164,11 +178,15 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
       "sigo.bot_hidden": "1",
       [HERDR_SEEN_LABEL]: "0",
       "sigo.name": terminalName,
+      ...(skillMount && {
+        "sigo.bot_skills_dir": skillMount.mountDir,
+        "sigo.bot_skills_count": String(skillMount.mountedSkills.length),
+      }),
     };
 
     const address = await core.run(
       {
-        argv: [shell, "-l", "-c", command],
+        argv: [shell, "-l", "-c", shellCommand],
         cwd,
         name: null,
         labels,

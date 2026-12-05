@@ -45,10 +45,35 @@ export function createBotCoreToolPack(deps: BotCoreToolPackDeps): BotToolPack {
     replay: "safe",
     async execute(input, context) {
       if (context.tainted) {
-        return {
-          text: "Refused MEMORY.md write because this turn is tainted by untrusted external content.",
-          isError: true,
-        };
+        const wakeDecision =
+          context.wake?.reason === "signal"
+            ? context.wake.payload?.["decision"]
+            : context.wake?.reason === "expired"
+              ? "expired"
+              : undefined;
+        if (wakeDecision === "reject") {
+          const note =
+            typeof context.wake?.payload?.["note"] === "string" &&
+            context.wake.payload["note"].trim().length > 0
+              ? ` (${context.wake.payload["note"].trim()})`
+              : "";
+          return {
+            text: `MEMORY.md update was declined by the user${note}.`,
+            isError: true,
+          };
+        }
+        if (wakeDecision === "expired") {
+          return {
+            text: "MEMORY.md update proposal expired without approval.",
+            isError: true,
+          };
+        }
+        if (wakeDecision !== "approve") {
+          return {
+            text: "Refused MEMORY.md write because this turn is tainted by untrusted external content; human approval via Decision card is required.",
+            isError: true,
+          };
+        }
       }
       const existing = deps.store.getBot(context.botId);
       if (!existing) {

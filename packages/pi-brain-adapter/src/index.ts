@@ -37,3 +37,4 @@ export {
   type FauxRecordedRequest,
 } from "./faux-provider.ts";
 export type { CliQuotaExhaustedEvent, CliSessionCursor } from "./subscription-cli-provider.ts";
+export { type GateDecisionParkedInfo } from "./tool-bridge.ts";
