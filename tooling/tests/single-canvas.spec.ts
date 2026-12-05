@@ -50,9 +50,9 @@ function markerColor(index: number): Rgb {
 }
 
 const PANES = [
-  { name: "c-a", address: "t7", color: markerColor(0) },
-  { name: "c-b", address: "t8", color: markerColor(1) },
-  { name: "c-c", address: "t9", color: markerColor(2) },
+  { id: "pa", name: "c-a", address: "t7", color: markerColor(0) },
+  { id: "pb", name: "c-b", address: "t8", color: markerColor(1) },
+  { id: "pc", name: "c-c", address: "t9", color: markerColor(2) },
 ] as const;
 const BACKGROUND_COLOR = markerColor(3);
 
@@ -232,21 +232,26 @@ function intermediateFrames(frames: readonly { png: Buffer }[]) {
   return { frames: frames.length, old, target, intermediate };
 }
 
-/** Box of the visible Pane card that hosts none of the probe terminals (the Pane a split just created). */
+/** Identify the new Pane by layout identity because terminal output can contain a probe name. */
 async function newPaneBox(page: Page): Promise<Box> {
-  const names = PANES.map(({ name }) => name);
+  const existingIds = PANES.map(({ id }) => id);
   const boxes = await page
-    .locator('[data-slot="pane-card"]:visible')
-    .evaluateAll((cards, names) => {
+    .locator('[data-layout-pane] [data-slot="pane-card"]:visible')
+    .evaluateAll((cards, existingIds) => {
+      const known = new Set<string>(existingIds);
       return cards
-        .filter((card) => !names.some((name) => card.textContent?.includes(name)))
+        .filter((card) => {
+          const id = card.closest("[data-layout-pane]")?.getAttribute("data-layout-pane");
+          return id && !known.has(id);
+        })
         .map((card) => {
           const { x, y, width, height } = card.getBoundingClientRect();
           return { x, y, width, height };
         });
-    }, names);
+    }, existingIds);
   const [box, ...rest] = boxes;
-  if (!box || rest.length) throw new Error(`应恰有一个新窗格卡片，实际 ${boxes.length} 个`);
+  if (!box || rest.length)
+    throw new Error(`Expected exactly one new Pane card, saw ${boxes.length}`);
   return box;
 }
 
@@ -509,8 +514,12 @@ for (const backend of BACKENDS) {
                     id: "col",
                     type: "column",
                     children: [
-                      { id: "row", type: "row", children: [pane("pa", "t7"), pane("pb", "t8")] },
-                      pane("pc", "t9"),
+                      {
+                        id: "row",
+                        type: "row",
+                        children: PANES.slice(0, 2).map(({ id, address }) => pane(id, address)),
+                      },
+                      pane(PANES[2].id, PANES[2].address),
                     ],
                   },
                 },
@@ -764,13 +773,10 @@ for (const backend of BACKENDS) {
       // Split the focused Pane right (creates a new terminal). The new split nests inside the focused Pane's slot, so no existing grid origin moves,
       // and flat Pane rendering (SIGO-339) keeps every existing Pane mounted: each frame must still show all three markers at their settled spots.
       await page.getByRole("region", { name: "Terminal screen" }).first().click();
-      await page
-        .locator('[data-slot="pane-card"]:visible')
-        .first()
-        .getByRole("button", { name: "Pane menu" })
-        .click();
+      // The Pane menu can cover probe markers and titles in the compositor frames.
+      const apple = await page.evaluate(() => navigator.userAgent.includes("Macintosh"));
       const splitFrames = await sample(page, async () => {
-        await page.getByRole("menuitem", { name: "Split right" }).click();
+        await page.keyboard.press(apple ? "Meta+d" : "Control+Shift+o");
         await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(4);
         await expect
           .poll(async () =>
