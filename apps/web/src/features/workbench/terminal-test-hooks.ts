@@ -5,14 +5,38 @@ import { readTerminalRendererText } from "@sigo/terminal-renderer/client";
 // folded out in production builds so page scripts cannot read terminal screen text.
 
 let exposed = false;
+const hooksEnabled = () => import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1";
+
+/** Pane element -> its local VT screen as published by the parser worker (read now, not at the next frame). */
+const screens = new WeakMap<Element, () => { isAlternateScreen(): boolean } | undefined>();
+
+/**
+ * `window.sigoTerminalScreen.alternateScreen`: whether the parser worker's latest screen for the pane containing `element` is the alternate screen
+ * (SIGO-364). Shortcut availability reads this state at keydown, ahead of the frame-synced UI, so acceptance waits on it directly.
+ */
+function alternateScreen(element: Element): boolean | undefined {
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    const read = screens.get(at);
+    if (read) return read()?.isAlternateScreen();
+  }
+  return undefined;
+}
+
+/** Registers a pane's local VT screen for `alternateScreen` (dev server and test builds only). */
+export function registerTerminalScreen(
+  element: Element,
+  read: () => { isAlternateScreen(): boolean } | undefined,
+): void {
+  if (hooksEnabled()) screens.set(element, read);
+}
 
 /** Call on first terminal mount; subsequent calls are no-ops. */
 export function exposeTerminalScreenHooks(): void {
   if (exposed) return;
   exposed = true;
-  if (!import.meta.env.DEV && import.meta.env.VITE_SIGO_TEST_HOOKS !== "1") return;
+  if (!hooksEnabled()) return;
   Object.defineProperty(window, "sigoTerminalScreen", {
-    value: { screenText: readTerminalRendererText },
+    value: { screenText: readTerminalRendererText, alternateScreen },
     configurable: true,
   });
 }
@@ -25,7 +49,7 @@ export function exposeTerminalScreenHooks(): void {
 const panelCommits = new Map<string, number>();
 
 export function countPanelCommit(key: string): void {
-  if (!import.meta.env.DEV && import.meta.env.VITE_SIGO_TEST_HOOKS !== "1") return;
+  if (!hooksEnabled()) return;
   if (!Reflect.has(window, "sigoPanelCommits"))
     Reflect.set(window, "sigoPanelCommits", panelCommits);
   panelCommits.set(key, (panelCommits.get(key) ?? 0) + 1);

@@ -18,6 +18,27 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 import { seedTerminalSplit } from "./terminal-split-fixture.ts";
 
+// Size requests from the writer's main thread to its channel worker (`take` or `resize`, ADR-0028), in send order.
+async function recordWriterSizes(page: Page) {
+  return page.evaluateHandle(() => {
+    const sizes: { cols: number; rows: number }[] = [];
+    for (const proto of [Worker.prototype, MessagePort.prototype]) {
+      proto.postMessage = new Proxy(proto.postMessage, {
+        apply(target, self, args) {
+          const [message] = args;
+          if (
+            (message?.t === "resize" || message?.t === "take") &&
+            typeof message.cols === "number"
+          )
+            sizes.push({ cols: message.cols, rows: message.rows });
+          return Reflect.apply(target, self, args);
+        },
+      });
+    }
+    return sizes;
+  });
+}
+
 async function picture(canvas: Locator) {
   return canvas.evaluate((el) => {
     const box = el.getBoundingClientRect();
@@ -244,9 +265,22 @@ for (const desktop of [false, true]) {
       try {
         await viewer.mouse.move(x + 50, y, { steps: 8 });
         await expect.poll(async () => (await probe()).grid[0]).toBeGreaterThan(localGrid[0]);
+        const writerSizes = await recordWriterSizes(writer);
         await input.fill("q");
         await expect.poll(async () => (await probe()).keys).toBe("716e6d71");
         await expect.poll(async () => (await probe()).grid[0]).toBeGreaterThan(localGrid[0] * 2);
+        // The writer types while its "another pane typed" banner still shortens its pane, so it takes control at that height and resizes
+        // once more when the banner clears (SIGO-364). Wait for that last size before recording what the viewer's drag must not change.
+        await expect(writer.locator('[data-slot="pane-takeover"]')).toHaveCount(0);
+        await writer.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        );
+        const settled = (await writerSizes.jsonValue()).at(-1);
+        if (!settled) throw new Error("The writer sent no size when taking control.");
+        await expect.poll(async () => (await probe()).grid).toEqual([settled.cols, settled.rows]);
         taken = await probe();
         await viewer.mouse.move(x - 50, y, { steps: 12 });
       } finally {

@@ -413,10 +413,21 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     const requestsBefore = await requests();
     // Pause viewer screen commits first: local VT screen, history range, and shortcut availability sync per frame from the parser worker's SAB.
     // This places the first scrollback check right when the primary screen is restored (bytes arrived) before the viewer UI catches up.
-    const otherRange = () =>
-      otherPage
-        .getByRole("region", { name: "Terminal screen" })
-        .evaluate((element) => element.scrollHeight - element.clientHeight);
+    // The viewer's own parser worker is what the shortcut reads at keydown, so wait on it rather than on the other page's screen (SIGO-364):
+    // on a slow machine the two pages' workers receive the same core bytes at different times.
+    const viewerOnAlternateScreen = () =>
+      viewport
+        .locator("canvas")
+        .first()
+        .evaluate((element) => {
+          const hooks: unknown = Reflect.get(window, "sigoTerminalScreen");
+          if (!hooks || typeof hooks !== "object" || !("alternateScreen" in hooks))
+            throw new Error(
+              "Missing window.sigoTerminalScreen.alternateScreen: run `pnpm build:test`.",
+            );
+          return (hooks.alternateScreen as (element: Element) => boolean | undefined)(element);
+        });
+    await expect.poll(viewerOnAlternateScreen).toBe(true);
     let reviewRange = 0;
     const resumeFrames = await page.evaluateHandle(() => {
       const request = window.requestAnimationFrame;
@@ -430,8 +441,8 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     try {
       await other.keyboard.insertText("b");
       await expect.poll(async () => (await probe()).keys).toBe("7662");
-      // The other end (committing frames normally) has rendered the restored primary-screen history, so downstream bytes from the same core have reached the viewer's parser worker.
-      await expect.poll(otherRange).toBeGreaterThan(mainRange / 2);
+      // The viewer's parser worker has published the restored primary screen while its UI frames stay paused.
+      await expect.poll(viewerOnAlternateScreen).toBe(false);
       await expect(input).toBeFocused();
       await input.evaluate((element) => {
         for (const type of ["keydown", "keyup"]) {

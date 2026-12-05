@@ -17,7 +17,7 @@ import type { Dispatch, SetStateAction } from "react";
 
 import type { CanvasStage } from "../canvas-stage.ts";
 import type { TakeoverNotice, ViewerConnection, ViewStatus } from "../terminal-session-types.ts";
-import { exposeTerminalScreenHooks } from "../terminal-test-hooks.ts";
+import { exposeTerminalScreenHooks, registerTerminalScreen } from "../terminal-test-hooks.ts";
 import type { AttachTerminalViewport } from "../terminal-viewport.ts";
 import { localChannel, type LocalChannel, type RecordLinkSource } from "./local-channel.ts";
 import { LocalVtAttention } from "./local-vt-attention.ts";
@@ -79,6 +79,7 @@ export async function observeLocalVt(
   if (ports.signal.aborted) return () => renderer.dispose();
   if (ports.remote) routeRemote(channel, ports.reference.environmentId, ports.remote.link);
   const stream = new LocalVtStream({ element, renderer, channel, ports });
+  registerTerminalScreen(element, () => stream.model);
   const attention = new LocalVtAttention({
     ...ports,
     mount: () => stream.mount,
