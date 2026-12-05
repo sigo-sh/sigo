@@ -26,12 +26,12 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| platform=desk, kind=question / guardrail / delivery / failed / setting, state=open | desktop | not-started | 0 |
-| platform=desk, kind=guardrail / delivery, state=resolved / resolvedElsewhere / stale | desktop | not-started | 0 |
-| platform=desk, kind=delivery, state=open, preview=ready / unavailable / asleep | desktop | not-started | 0 |
-| platform=ios, kind=question / guardrail / delivery / failed / setting, state=open | ios | not-started | 0 |
-| platform=ios, kind=guardrail / delivery, state=resolved / resolvedElsewhere / stale | ios | not-started | 0 |
-| platform=ios, kind=delivery, state=open, preview=ready / unavailable / asleep | ios | not-started | 0 |
+| platform=desk, kind=question / guardrail / delivery / failed / setting, state=open | desktop | partial | 1 |
+| platform=desk, kind=guardrail / delivery, state=resolved / resolvedElsewhere / stale | desktop | implemented | 0 |
+| platform=desk, kind=delivery, state=open, preview=ready / unavailable / asleep | desktop | implemented | 0 |
+| platform=ios, kind=question / guardrail / delivery / failed / setting, state=open | ios | partial | 1 |
+| platform=ios, kind=guardrail / delivery, state=resolved / resolvedElsewhere / stale | ios | implemented | 0 |
+| platform=ios, kind=delivery, state=open, preview=ready / unavailable / asleep | ios | implemented | 0 |
 
 State screenshots (run `pnpm design:render BotDecisionCard` into `docs/design/export/BotDecisionCard/`, 2×, not committed):
 

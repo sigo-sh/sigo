@@ -14,6 +14,7 @@ export const purposeSchema: z.ZodEnum<{
   directory: "directory";
   observe: "observe";
   inbox: "inbox";
+  bots: "bots";
   "push-register": "push-register";
   "layout-read": "layout-read";
   "layout-edit": "layout-edit";
@@ -30,6 +31,7 @@ export const purposeSchema: z.ZodEnum<{
   "directory",
   "observe",
   "inbox",
+  "bots",
   "push-register",
   "layout-read",
   "layout-edit",

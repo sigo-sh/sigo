@@ -2,6 +2,7 @@ import type { CoreMachineTarget, CoreSessions } from "@sigo/environment/server";
 import { z } from "zod";
 
 import {
+  BOT_OWNED_TERMINAL_LABEL,
   compareInboxEntries,
   HERDR_SEEN_LABEL,
   inboxGroupOf,
@@ -233,6 +234,16 @@ export function projectInbox(
         continue;
       }
       const reference = { environmentId, coreId, address: terminal.address };
+      // Bot-managed coding Runs surface only via their parent BotTask in Inbox (Decision 0049), never as raw terminal rows.
+      if (terminal.labels?.[BOT_OWNED_TERMINAL_LABEL]) {
+        byAddress.set(terminal.address, {
+          blocked: terminal.status?.state === "blocked",
+          createdAt: terminal.created_ms,
+          current: null,
+          waiting: false,
+        });
+        continue;
+      }
       live.push({ reference, title: terminal.name || terminal.title || terminal.address });
       const parent = parentReference(
         reference,

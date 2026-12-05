@@ -1,3 +1,4 @@
+import type { BotDecisionAnswer, BotTaskInboxEntry } from "@sigo/bots/contract";
 import type {
   InboxEntry,
   InboxMarkAction,
@@ -7,6 +8,7 @@ import type {
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
+import type { SelectedBotRef } from "../bots/bots-list-screen.tsx";
 import { markInboxEntry } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
@@ -20,6 +22,7 @@ import {
 } from "../ui/index.ts";
 import type { AccountInboxFeed, ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
+import { BotInboxSections } from "./inbox-bot-rows.tsx";
 import { HandoffCard } from "./inbox-handoff.tsx";
 import { InboxHeader } from "./inbox-header.tsx";
 import { InboxPushRegistration } from "./inbox-push-registration.tsx";
@@ -71,6 +74,8 @@ export function useNow(): number {
   return now;
 }
 
+const EMPTY_BOT_TASKS: readonly BotTaskInboxEntry[] = [];
+
 export function InboxScreen({
   service,
   inboxes,
@@ -83,6 +88,13 @@ export function InboxScreen({
   openTerminal,
   showInSpaces,
   onSettings,
+  botTasks = EMPTY_BOT_TASKS,
+  mutedBotKeys,
+  onOpenBot,
+  onViewBotCard,
+  onAnswerBotQuestion,
+  onToggleMuteBot,
+  onOpenQueue,
 }: {
   service: URL;
   inboxes: readonly ComputerInbox[];
@@ -100,6 +112,17 @@ export function InboxScreen({
   showInSpaces: (computer: { id: string; name: string }) => void;
   /** Top-right gear button. */
   onSettings: () => void;
+  /** Bot tasks projected into Inbox across connected computers (SIGO-378). */
+  botTasks?: readonly BotTaskInboxEntry[] | undefined;
+  mutedBotKeys?: ReadonlySet<string> | undefined;
+  onOpenBot?: ((ref: SelectedBotRef) => void) | undefined;
+  onViewBotCard?: ((entry: BotTaskInboxEntry) => void) | undefined;
+  onAnswerBotQuestion?: (
+    entry: BotTaskInboxEntry,
+    answer: BotDecisionAnswer,
+  ) => Promise<{ ok: boolean; reason?: string; answeredBy?: string }>;
+  onToggleMuteBot?: ((environmentId: string, botId: string) => void) | undefined;
+  onOpenQueue?: (() => void) | undefined;
 }) {
   const tabInset = useHomeTabBottomInset();
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
@@ -132,8 +155,18 @@ export function InboxScreen({
   const filter = effectiveFilter(chosen, inboxes);
   const view = accountInboxView(inboxes, filter);
   const { handoff } = view;
+  const filteredBotTasks =
+    filter.kind === "computer"
+      ? botTasks.filter((entry) => entry.environmentId === filter.id)
+      : botTasks;
+  const botAttentionCount = filteredBotTasks.filter(
+    (entry) => entry.inboxGroup === "attention" && entry.pendingCard !== undefined,
+  ).length;
+  const totalAttentionCount = view.attention + botAttentionCount;
   const entries =
-    view.sections.reduce((count, { rows }) => count + rows.length, 0) + view.snoozed.length;
+    view.sections.reduce((count, { rows }) => count + rows.length, 0) +
+    view.snoozed.length +
+    filteredBotTasks.length;
   const hasEntries = entries > 0 || view.offline.length > 0;
   function isConnected(reference: TerminalReference): boolean {
     return !!feed.connectionToken(reference.environmentId);
@@ -253,6 +286,17 @@ export function InboxScreen({
           />
         )}
         <Inset className="gap-3">
+          {onOpenQueue && totalAttentionCount > 0 && (
+            <Button
+              size="small"
+              variant="secondary"
+              full
+              testID="inbox-queue-button"
+              onPress={onOpenQueue}
+            >
+              {`Handle one by one (${totalAttentionCount})`}
+            </Button>
+          )}
           {verification.notice && (
             <Callout
               tone={verification.notice.failed ? "destructive" : "accent"}
@@ -328,6 +372,19 @@ export function InboxScreen({
               />
             )}
         </Inset>
+        {filteredBotTasks.length > 0 && onOpenBot && onViewBotCard && onAnswerBotQuestion && (
+          <BotInboxSections
+            entries={filteredBotTasks}
+            handlers={{
+              now,
+              mutedBotKeys: mutedBotKeys ?? new Set<string>(),
+              onOpenBot,
+              onViewCard: onViewBotCard,
+              onAnswerQuestion: onAnswerBotQuestion,
+              onToggleMuteBot: onToggleMuteBot ?? (() => undefined),
+            }}
+          />
+        )}
         <InboxSections view={view} context={context} />
         <InboxPushRegistration service={service} inboxes={inboxes} />
       </ScrollView>

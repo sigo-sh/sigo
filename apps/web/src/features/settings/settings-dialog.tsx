@@ -11,6 +11,7 @@ import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
 import { KeyboardSettings } from "./keyboard-settings.tsx";
+import { PlanAndUsagePanel } from "./plan-and-usage.tsx";
 import {
   closeSettingsLink,
   resolveSection,
@@ -31,6 +32,7 @@ const LABELS: Record<SettingsSection, string> = {
   appearance: "Appearance",
   keyboard: "Shortcuts",
   account: "Account and devices",
+  plan: "Plan and usage",
 };
 
 function CloseIcon() {
@@ -90,6 +92,7 @@ function SectionBody({ section }: { section: SettingsSection }) {
   if (section === "general") return <DesktopGeneral />;
   if (section === "appearance") return <DesktopAppearance />;
   if (section === "keyboard") return <KeyboardSettings />;
+  if (section === "plan") return <PlanAndUsagePanel />;
   if (host)
     return (
       <>

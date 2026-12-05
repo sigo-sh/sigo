@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readLocalCredential } from "@sigo/access/server";
 import {
   DESKTOP_PROTOCOL,
   DESKTOP_WORKBENCH_HOST,
@@ -66,6 +68,7 @@ const loginItemChannels = {
 const relayChannels = {
   credential: "relay-credential",
   grant: "relay-grant",
+  cloudRequest: "cloud-request",
 } as const;
 
 /** Name Desktop reports when enrolling as a device on other Environments: this computer's hostname (same source as in "My computers"). */
@@ -381,6 +384,17 @@ async function start() {
     assertWorkbench(event);
     return issueRelayGrant(account, environmentId, key);
   });
+  const cloudRequestSchema = z.object({
+    method: z.enum(["GET", "POST", "PUT", "DELETE"]),
+    path: z.string().min(1),
+    body: z.string().optional(),
+  });
+  ipcMain.handle(relayChannels.cloudRequest, (event, raw: unknown) => {
+    assertWorkbench(event);
+    const parsed = cloudRequestSchema.safeParse(raw);
+    if (!parsed.success) return undefined;
+    return account.cloudRequest(parsed.data);
+  });
   // One-time login handoff credential for "Add phone": the Account session stays in the main process (Host capability), while tickets are requested from Companion via API by the window.
   // Returns undefined when signed out or when this Environment is not linked to an Account.
   ipcMain.handle(accountChannels.issueAddDeviceLogin, async (event) => {
@@ -405,6 +419,79 @@ async function start() {
   // watchPresence reports once at startup using the actual idle/locked state, then only on transitions. Companion uses this to distinguish "Desktop present" from
   // "CLI host / unattended" and decide whether to push Done notifications (only notify when away from computer).
   const stopPresence = watchPresence(reportPresence, reportCorePower);
+
+  const livePreviewRequestSchema = z.object({
+    title: z.string().trim().min(1).max(200),
+    grantToken: z.string().min(16).max(512),
+    redeemUrl: z.string().url().max(2048).optional(),
+  });
+  ipcMain.handle("desktop-open-live-preview", (event, raw: unknown) => {
+    assertWorkbench(event);
+    const parsed = livePreviewRequestSchema.parse(raw);
+    let redeemUrl: string;
+    let allowedOrigin: string;
+    let allowedPrefix: string;
+    if (parsed.redeemUrl) {
+      const target = new URL(parsed.redeemUrl);
+      const isLoopback =
+        target.protocol === "http:" &&
+        (target.hostname === "127.0.0.1" || target.hostname === "localhost") &&
+        target.pathname === "/preview/redeem";
+      const isRelayPreview =
+        (target.protocol === "https:" || target.protocol === "http:") &&
+        /^\/v1\/environments\/[^/]+\/preview\/redeem$/.test(target.pathname);
+      if (!isLoopback && !isRelayPreview) {
+        throw new Error("Invalid Live Preview redeem URL.");
+      }
+      redeemUrl = target.href;
+      allowedOrigin = target.origin;
+      allowedPrefix = isLoopback ? "/preview/" : target.pathname.replace(/\/redeem$/, "/");
+    } else {
+      const credential = readLocalCredential(stateDirectory);
+      if (!credential) throw new Error("Companion unavailable for Live Preview.");
+      allowedOrigin = credential.origin.origin;
+      allowedPrefix = "/preview/";
+      redeemUrl = `${allowedOrigin}/preview/redeem?grant=${encodeURIComponent(parsed.grantToken)}`;
+    }
+    const previewSession = session.fromPartition(`live-preview-${randomUUID()}`, { cache: false });
+    const previewWindow = new BrowserWindow({
+      title: parsed.title,
+      width: 1120,
+      height: 760,
+      webPreferences: {
+        session: previewSession,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    previewWindow.webContents.setWindowOpenHandler(({ url }) => {
+      const target = externalLinkTarget(url);
+      if (target) void shell.openExternal(target).catch(() => undefined);
+      return { action: "deny" };
+    });
+    previewWindow.webContents.on("will-navigate", (navEvent, url) => {
+      const parsedNav = URL.parse(url);
+      if (!parsedNav) {
+        navEvent.preventDefault();
+        return;
+      }
+      const matchesAllowed =
+        parsedNav.origin === allowedOrigin && parsedNav.pathname.startsWith(allowedPrefix);
+      // Companion's main loopback origin redirects `/preview/redeem` to its dedicated isolated loopback preview origin.
+      const matchesIsolatedLoopback =
+        allowedPrefix === "/preview/" &&
+        parsedNav.protocol === "http:" &&
+        parsedNav.hostname === "127.0.0.1" &&
+        parsedNav.pathname.startsWith("/preview/");
+      if (!matchesAllowed && !matchesIsolatedLoopback) {
+        navEvent.preventDefault();
+      }
+    });
+    void previewWindow.loadURL(redeemUrl).catch((error: unknown) => {
+      console.error(error);
+    });
+  });
 
   ipcMain.handle("desktop-process-log", (event) => {
     assertWorkbench(event);

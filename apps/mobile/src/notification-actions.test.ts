@@ -1,7 +1,7 @@
 import type { NotificationResponse } from "expo-notifications";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { PUSH_ACTION } from "./push-actions.ts";
+import { BOT_PUSH_ACTION, PUSH_ACTION } from "./push-actions.ts";
 
 // Background execution for lock-screen notification actions: queued read/snooze marks when locked, and local notices when replies fail.
 // Native boundaries (keychain, notifications, Relay) are mocked so only this module's queuing and fallback logic is tested.
@@ -24,9 +24,16 @@ vi.mock("expo-notifications", () => ({
   getLastNotificationResponse: () => null,
   scheduleNotificationAsync: vi.fn(async () => "scheduled"),
 }));
+vi.mock("@sigo/bots/client", () => ({
+  answerDecisionCard: vi.fn(),
+}));
 vi.mock("./environment-api.ts", () => ({
+  createMobileBotTransport: vi.fn(() => ({})),
   markInboxEntry: vi.fn(),
   replyInboxRequest: vi.fn(),
+}));
+vi.mock("./environment/device-label.ts", () => ({
+  mobileDeviceLabel: () => ({ name: "iPhone", kind: "phone" }),
 }));
 vi.mock("./environment/relay.ts", () => ({ relayConnectionFor: () => ({}) }));
 vi.mock("./push-notifications.ts", () => ({
@@ -36,6 +43,7 @@ vi.mock("./push-notifications.ts", () => ({
   registerPushCategories: async () => undefined,
 }));
 
+const { answerDecisionCard } = await import("@sigo/bots/client");
 const { markInboxEntry, replyInboxRequest } = await import("./environment-api.ts");
 const { decryptPush } = await import("./push-notifications.ts");
 const { scheduleNotificationAsync } = await import("expo-notifications");
@@ -75,6 +83,7 @@ function pending() {
 
 beforeEach(() => {
   store.clear();
+  vi.mocked(answerDecisionCard).mockReset();
   vi.mocked(markInboxEntry).mockReset();
   vi.mocked(replyInboxRequest).mockReset();
   vi.mocked(decryptPush).mockReset();
@@ -137,5 +146,54 @@ test("schedules a stale-request local notice when background reply reports the r
       body: "Not sent: this request is stale. Tap to see who handled it.",
     },
     trigger: null,
+  });
+});
+
+test("handles Bot question lock-screen quick reply and notifies cleanly when the card is expired", async () => {
+  vi.mocked(decryptPush).mockResolvedValue({
+    computer: { service: new URL("https://service.test"), environmentId: "env-1" },
+    content: {
+      deliveryId: "00000000-0000-4000-8000-000000000001",
+      state: "blocked",
+      title: "Iris",
+      message: "#41 Safari payment button · question",
+      tail: ["Also fix Chrome?"],
+      thread: "bot-iris",
+      request: null,
+      collapse: "collapse-bot-q",
+      bot: {
+        environmentId: "env-1",
+        botId: "bot-iris",
+        botName: "Iris",
+        cardId: "card-q1",
+        cardVersion: 1,
+        category: "question",
+        options: [
+          { key: "1", label: "Fix together" },
+          { key: "2", label: "Ignore for now" },
+        ],
+      },
+    },
+  });
+  vi.mocked(answerDecisionCard).mockResolvedValue({
+    ok: false,
+    reason: "expired",
+  });
+  respond("bot-q", BOT_PUSH_ACTION.option1);
+  await vi.waitFor(() => expect(answerDecisionCard).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(answerDecisionCard).mock.calls[0]?.[1]).toEqual({
+    botId: "bot-iris",
+    cardId: "card-q1",
+    expectedVersion: 1,
+    answer: { kind: "option", optionKey: "1", label: "Fix together" },
+    deviceLabel: "iPhone",
+  });
+  await vi.waitFor(() => expect(scheduleNotificationAsync).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(scheduleNotificationAsync).mock.calls[0]?.[0]).toMatchObject({
+    identifier: "collapse-bot-q",
+    content: {
+      title: "Iris",
+      body: "Not sent: this question has expired. Tap to open the Bot conversation.",
+    },
   });
 });

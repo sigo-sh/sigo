@@ -1,11 +1,43 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { environmentKeyFingerprint, type IssuedTicket } from "@sigo/access/contract";
 import { Access, localWorkbenchUrl, LocalOwnerAuth } from "@sigo/access/server";
+import {
+  blockTaintedWritesRule,
+  createBotToolPackRegistry,
+  createCapabilityGate,
+  requireGuardrailForExternalSendRule,
+} from "@sigo/bot-tooling";
+import {
+  BOT_CORE_TOOL_PACK_NAME,
+  BOT_MIGRATIONS,
+  createBotCoreToolPack,
+  createBotFileStore,
+  createBotService,
+  createBotStore,
+  createDefaultBotResponder,
+  type BotService,
+} from "@sigo/bots/server";
+import {
+  previewProxyRequestSchema,
+  RELAY_PREVIEW_REQUEST,
+  RELAY_PREVIEW_RESPONSE,
+} from "@sigo/cloud-environments/contract";
+import {
+  CONNECTOR_MIGRATIONS,
+  CONNECTOR_TOOL_PACK_NAME,
+  createConnectorCapabilityGateRule,
+  createConnectorService,
+  createConnectorStore,
+  createConnectorToolPack,
+  createConnectorVault,
+  findFirstPartyConnectorTool,
+  loadOrCreateVaultMasterKey,
+} from "@sigo/connectors/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
@@ -25,8 +57,38 @@ import {
   type CoreReport,
   type CoreSource,
 } from "@sigo/environment/server";
+import { cliKindForBrainAdapter, subscriptionKeyForCli } from "@sigo/model-access/contract";
+import {
+  MODEL_ACCESS_MIGRATIONS,
+  createModelAccessService,
+  type CliProbePort,
+  type HostLookupFn,
+  type ModelAccessService,
+  type QuotaTimerScheduler,
+} from "@sigo/model-access/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
+import {
+  createBrainProviderRegistry,
+  createFauxBrainProvider,
+  createPiBrainAdapter,
+  type CliSubprocessPort,
+  type FauxBrainProviderHandle,
+} from "@sigo/pi-brain-adapter";
 import { readRelayOrigin } from "@sigo/relay/contract";
+import {
+  createRoutinesToolPack,
+  ROUTINE_MIGRATIONS,
+  ROUTINES_TOOL_PACK_NAME,
+} from "@sigo/routines/server";
+import {
+  createSkillFileStore,
+  createSkillService,
+  createSkillsToolPack,
+  createSkillStore,
+  SKILL_MIGRATIONS,
+  SKILLS_TOOL_PACK_NAME,
+} from "@sigo/skills/server";
+import { openNodeSqliteStore, runNamespaceMigrations } from "@sigo/sqlite-store";
 import {
   AgentProjection,
   HandoffTracker,
@@ -39,10 +101,23 @@ import {
 
 import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
+import { createBotPushSource, type BotPushSourceHandle } from "./bot-push-alerts.ts";
+import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
+import { createBotSnapshotPublisher } from "./bot-snapshots.ts";
+import {
+  createCloudReporter,
+  type CloudHeartbeatReportResult,
+  type CloudReporter,
+} from "./cloud-reporter.ts";
+import {
+  createConnectorAwareBotResponder,
+  createConnectorGuardrailBridge,
+} from "./connectors-api.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
 import { LayoutWatchHub } from "./layout-watch.ts";
+import { createLivePreviewBroker } from "./live-preview.ts";
 import {
   API_HEADERS,
   isTunnelRequest,
@@ -51,7 +126,20 @@ import {
   readPageOrigins,
   TUNNEL_HEADER,
 } from "./loopback.ts";
+import {
+  findBotsUsingSubscription,
+  resolveBotBrainModelRef,
+  resumeCoalescedQuotaBatches,
+  suspendTasksForQuotaWindow,
+  syncCredentialsIntoBrainRegistry,
+} from "./model-access-runtime.ts";
 import { Onboarding } from "./onboarding.ts";
+import {
+  createRoutineAwareBotResponder,
+  createRoutinesRuntime,
+  type CompanionRoutinesTestOptions,
+} from "./routines-runtime.ts";
+import { createSkillsBotBridge } from "./skills-api.ts";
 import {
   TerminalDataChannels,
   type OpenChannel,
@@ -95,17 +183,62 @@ export interface CompanionOptions {
   pushAccessToken?: string;
   /** Snooze duration (default 1 hour); shortened during acceptance to observe scheduled re-pushes. */
   inboxSnoozeMs?: number;
+  /** Optional deterministic Bot brain provider injected by integration tests (defaults to local faux responder). */
+  botBrainProvider?: FauxBrainProviderHandle;
+  /** Optional `@sigo/model-access` & CLI brain provider overrides for integration tests. */
+  modelAccess?: {
+    readonly cliProbe?: CliProbePort | undefined;
+    readonly cliSubprocess?: CliSubprocessPort | undefined;
+    readonly fetchFn?: typeof globalThis.fetch | undefined;
+    readonly lookupHost?: HostLookupFn | undefined;
+    readonly allowLoopbackForTests?: boolean | undefined;
+    readonly hostedConfigured?: boolean | undefined;
+    readonly masterKey?: Uint8Array | undefined;
+    readonly timerScheduler?: QuotaTimerScheduler | undefined;
+    readonly now?: (() => number) | undefined;
+  };
+  /** Optional `@sigo/routines` overrides for integration tests (clock, repo probes, push spy). */
+  routines?: CompanionRoutinesTestOptions | undefined;
+  /** Optional zero-wake encrypted snapshot publisher overrides (pagination window sizes for tests). */
+  snapshots?: {
+    readonly hotWindowSize?: number | undefined;
+    readonly archivePageSize?: number | undefined;
+    readonly debounceMs?: number | undefined;
+    readonly fetchFn?: typeof globalThis.fetch | undefined;
+  };
+  /** Optional CloudEnvironmentDO lifecycle reporter config (auto-enabled when `SIGO_CLOUD_ENVIRONMENT=1`). */
+  cloudReporter?: {
+    readonly enabled?: boolean | undefined;
+    readonly intervalMs?: number | undefined;
+    readonly fetchFn?: typeof globalThis.fetch | undefined;
+    readonly now?: (() => number) | undefined;
+    readonly onQuotaExhausted?: (() => Promise<void> | void) | undefined;
+  };
 }
 
 export interface Companion {
   /** Actual listening port. */
   port: number;
+  /** Isolated loopback origin serving authenticated Live Previews (`http://127.0.0.1:<ephemeralPort>`). */
+  livePreviewOrigin(): string | undefined;
   /** Local workbench URL with a freshly signed single-use token (same as printed by `sigo start` and used by `sigo open`). */
   localWorkbenchUrl(): URL;
   /** Which core source is active and whether it is reachable; reports unreachable without falling back to scan if a saved core is missing. */
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** Environment ID of this computer. */
   environmentId: string;
+  /** Earliest scheduled wake timestamp across Pi engine, Routines, and quota windows (for `CloudEnvironmentDO` alarms). */
+  getNextScheduledWakeAt(): number | null;
+  /** Trigger an immediate signed `/heartbeat` report to `CloudEnvironmentDO` when cloud reporting is enabled. */
+  reportCloudHeartbeatNow(runtimeSecondsDelta?: number): Promise<CloudHeartbeatReportResult>;
+  /** Trigger an immediate signed `/hibernate` report with `nextWakeAt` to `CloudEnvironmentDO` when cloud reporting is enabled. */
+  reportCloudHibernateNow(): Promise<boolean>;
+  /** Immediately encrypt and publish Bot presence + read snapshots (and R2 archive pages) to Relay. */
+  publishBotSnapshotsNow(): Promise<{
+    readonly published: boolean;
+    readonly presenceSeq: number | null;
+    readonly botsPublished: number;
+  }>;
   /**
    * Open a Terminal data channel as Local owner over an in-process transport (SIGO-289: MessagePort direct to the client data-channel worker in desktop host).
    * `cookie` is the Local owner session cookie (`name=value`, matching HTTP calls over loopback from this window for consistent control scope);
@@ -317,6 +450,390 @@ async function runCompanion(
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
     onError: (error) => backgroundFailed("Inbox marks", error),
   });
+  // Bot runtime composition root (ADR-0030, ADR-0031): shared authoritative `bots.sqlite` + disposable `pi-engine.sqlite`.
+  const botsSqlite = openNodeSqliteStore(join(stateDirectory, "bots.sqlite"), { privateDir: true });
+  runNamespaceMigrations(botsSqlite, [
+    BOT_MIGRATIONS,
+    SKILL_MIGRATIONS,
+    CONNECTOR_MIGRATIONS,
+    MODEL_ACCESS_MIGRATIONS,
+    ROUTINE_MIGRATIONS,
+  ]);
+  const botFiles = createBotFileStore(join(stateDirectory, "bots"));
+  const botStore = createBotStore(botsSqlite, botFiles);
+  const skillStore = createSkillStore(botsSqlite);
+  const skillFiles = createSkillFileStore(
+    join(stateDirectory, "skills"),
+    join(stateDirectory, "skills-mounts"),
+  );
+  const skills = createSkillService({ store: skillStore, files: skillFiles });
+  skills.syncAllActiveSkillsToDisk();
+  let botsRef: BotService | undefined;
+  let botBrainEngineRef: Awaited<ReturnType<typeof createPiBrainAdapter>> | undefined;
+  const skillsBridge = createSkillsBotBridge({
+    skills,
+    getBots: () => botsRef,
+    getEngine: () => botBrainEngineRef,
+  });
+  let modelAccessRef: ModelAccessService | undefined;
+  const providerRegistry = createBrainProviderRegistry();
+
+  const connectorGuardrailBridge = createConnectorGuardrailBridge({
+    getBots: () => botsRef,
+  });
+  const connectorVault = createConnectorVault(loadOrCreateVaultMasterKey(stateDirectory));
+  const connectorStore = createConnectorStore({
+    sqlite: botsSqlite,
+    vault: connectorVault,
+    environmentId,
+  });
+  const connectors = createConnectorService({
+    store: connectorStore,
+    defaultRelayOrigin: () => relayOrigin()?.origin,
+    onOpenGuardrailDecision: connectorGuardrailBridge.openGuardrailDecision,
+  });
+
+  const modelAccess = createModelAccessService({
+    sqlite: botsSqlite,
+    environmentId,
+    stateDirectory,
+    ...(options.modelAccess?.masterKey !== undefined && {
+      masterKey: options.modelAccess.masterKey,
+    }),
+    ...(options.modelAccess?.cliProbe !== undefined && {
+      cliProbe: options.modelAccess.cliProbe,
+    }),
+    ...(options.modelAccess?.fetchFn !== undefined && {
+      fetchFn: options.modelAccess.fetchFn,
+    }),
+    ...(options.modelAccess?.lookupHost !== undefined && {
+      lookupHost: options.modelAccess.lookupHost,
+    }),
+    ...(options.modelAccess?.allowLoopbackForTests !== undefined && {
+      allowLoopbackForTests: options.modelAccess.allowLoopbackForTests,
+    }),
+    ...(options.modelAccess?.hostedConfigured !== undefined && {
+      hostedConfigured: options.modelAccess.hostedConfigured,
+    }),
+    ...(options.modelAccess?.timerScheduler !== undefined && {
+      timerScheduler: options.modelAccess.timerScheduler,
+    }),
+    ...(options.modelAccess?.now !== undefined && { now: options.modelAccess.now }),
+    onCredentialsChanged: () => {
+      syncCredentialsIntoBrainRegistry(modelAccess, providerRegistry, options.modelAccess?.fetchFn);
+    },
+    onQuotaExhausted: async (window) => {
+      if (!botsRef) return;
+      await suspendTasksForQuotaWindow(
+        window,
+        botsRef,
+        modelAccess,
+        options.modelAccess?.now?.() ?? Date.now(),
+      );
+    },
+    onQuotaResume: async (batches) => {
+      if (!botsRef) return;
+      await resumeCoalescedQuotaBatches(
+        batches,
+        botsRef,
+        options.modelAccess?.now?.() ?? Date.now(),
+      );
+    },
+  });
+  modelAccessRef = modelAccess;
+  await modelAccess.detectCliAgents();
+  syncCredentialsIntoBrainRegistry(modelAccess, providerRegistry, options.modelAccess?.fetchFn);
+  const botRunSupervisor = createBotRunSupervisor({
+    environmentId,
+    stateDirectory,
+    coreSessions,
+    projection: sharedProjection,
+    getBots: () => botsRef,
+    mountSkillsForRun: (mountInput) => skills.mountSkillsForRun(mountInput),
+    onRunQuotaExhausted: async (event) => {
+      const botsService = botsRef;
+      const ma = modelAccessRef;
+      if (!botsService || !ma) return;
+      const affectedBotIds = findBotsUsingSubscription(botsService, ma, event.subscriptionKey, [
+        event.botId,
+      ]);
+      ma.reportQuotaExhausted({
+        subscriptionKey: event.subscriptionKey,
+        ...(event.resetsAt !== undefined && { resetsAt: event.resetsAt }),
+        reason: event.reason,
+        affectedBotIds,
+      });
+      ma.enqueueQuotaEvent({
+        subscriptionKey: event.subscriptionKey,
+        botId: event.botId,
+        taskId: event.taskId,
+        source: "run_quota_exhausted",
+        entityKey: `task:${event.taskId}`,
+        payload: { runId: event.runId, reason: event.reason },
+      });
+    },
+  });
+  let botPushSourceRef: BotPushSourceHandle | undefined;
+  const routinesRuntime = createRoutinesRuntime({
+    sqlite: botsSqlite,
+    stateDirectory,
+    environmentId,
+    getBots: () => botsRef,
+    skills,
+    connectors,
+    modelAccess,
+    relayOrigin: () => relayOrigin(),
+    signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+    onRoutineHitNotification: (input) => {
+      botPushSourceRef?.notifyRoutineHit(input);
+    },
+    onBotMuteChanged: () => {
+      botPushSourceRef?.notifyMuteChanged();
+    },
+    testOptions: options.routines,
+  });
+  const routines = routinesRuntime.service;
+  const botToolPacks = createBotToolPackRegistry();
+  botToolPacks.register(
+    createBotCoreToolPack({
+      store: botStore,
+      files: botFiles,
+      onMemoryUpdated: (botId, receipt) => botsRef?.handleMemoryUpdated(botId, receipt),
+      onCreateTask: async (input) => {
+        const created = await botsRef?.createTask({
+          botId: input.botId,
+          title: input.title,
+          ...(input.acceptanceCriteria && { acceptanceCriteria: input.acceptanceCriteria }),
+          ...(input.command && { command: input.command }),
+        });
+        return created?.task;
+      },
+    }),
+  );
+  botToolPacks.register(
+    createSkillsToolPack({
+      skills,
+      getActiveTurnId: (botId) => botsRef?.getActiveTurnId(botId),
+      onSkillSaved: (receipt) => skillsBridge.onSkillSaved(receipt),
+      onUntrustedSkillRead: (info) => skillsBridge.onUntrustedSkillRead(info),
+      getTurnTaintLineage: (botId) => skillsBridge.getTurnTaintLineage(botId),
+    }),
+  );
+  botToolPacks.register(
+    createConnectorToolPack({
+      service: connectors,
+      onOpenConnectServicesCard: ({ botId, payload }) => {
+        const opened = botsRef?.openDecisionCard({
+          botId,
+          kind: "setting",
+          payload,
+        });
+        return opened ? { cardId: opened.card.id } : undefined;
+      },
+    }),
+  );
+  botToolPacks.register(createRoutinesToolPack(routines));
+  // CapabilityGate parks are routed once through `onGateDecisionParked` so connector and skill guardrails never open duplicate DecisionCards.
+  const botCapabilityGate = createCapabilityGate([
+    createConnectorCapabilityGateRule({
+      resolveConnection(botId, toolName, args) {
+        const explicitConnId =
+          args !== null &&
+          typeof args === "object" &&
+          "connectionId" in args &&
+          typeof args.connectionId === "string"
+            ? args.connectionId
+            : undefined;
+        if (toolName === "mcp_call_tool") {
+          if (!explicitConnId) return undefined;
+          const connection = connectors.getConnection(explicitConnId);
+          if (!connection) return undefined;
+          return { connection, grant: connectorStore.getGrant(botId, connection.id) };
+        }
+        const found = findFirstPartyConnectorTool(toolName);
+        if (!found) return undefined;
+        if (explicitConnId) {
+          const connection = connectors.getConnection(explicitConnId);
+          if (!connection) return undefined;
+          return { connection, grant: connectorStore.getGrant(botId, connection.id) };
+        }
+        return connectors.findBotConnectionForConnector(botId, found.manifest.id);
+      },
+    }),
+    blockTaintedWritesRule(),
+    requireGuardrailForExternalSendRule(),
+  ]);
+  const botProvider =
+    options.botBrainProvider ??
+    createFauxBrainProvider({
+      tokensPerSecond: 160,
+      defaultResponder: createRoutineAwareBotResponder(
+        createConnectorAwareBotResponder(createDefaultBotResponder()),
+      ),
+    });
+  providerRegistry.registerFauxProvider(botProvider);
+  providerRegistry.registerCliSubscriptionProviders({
+    ...(options.modelAccess?.cliSubprocess !== undefined && {
+      subprocess: options.modelAccess.cliSubprocess,
+    }),
+    onQuotaExhausted: (evt) => {
+      const botsService = botsRef;
+      if (
+        evt.provider === "claude-agent-sdk" ||
+        evt.provider === "codex-app-server" ||
+        evt.provider === "antigravity-acp"
+      ) {
+        const cliKind = cliKindForBrainAdapter(evt.provider);
+        const subscriptionKey = subscriptionKeyForCli(cliKind);
+        const affectedBotIds = botsService
+          ? findBotsUsingSubscription(
+              botsService,
+              modelAccess,
+              subscriptionKey,
+              evt.botId ? [evt.botId] : [],
+            )
+          : evt.botId
+            ? [evt.botId]
+            : [];
+        modelAccess.reportQuotaExhausted({
+          subscriptionKey,
+          ...(evt.resetsAt !== undefined && { resetsAt: evt.resetsAt }),
+          reason: evt.message,
+          affectedBotIds,
+        });
+      }
+    },
+  });
+  const botBrainEngine = await createPiBrainAdapter({
+    engineDbPath: join(stateDirectory, "pi-engine.sqlite"),
+    providerRegistry,
+    resolveBotModel: (botId, defaultModel, slot) =>
+      resolveBotBrainModelRef({
+        botId,
+        defaultModel,
+        ...(slot !== undefined && { slot }),
+        modelAccess,
+        registry: providerRegistry,
+        explicitTestProvider: options.botBrainProvider !== undefined,
+        hasLiveCliSubprocess: options.modelAccess?.cliSubprocess !== undefined,
+      }),
+    toolPacks: botToolPacks,
+    capabilityGate: botCapabilityGate,
+    toolIdempotency: botStore.toolIdempotency,
+    compactionMirror: botStore.compactionMirror,
+    recoverySeed: botStore.recoverySeed,
+    onGateDecisionParked: async (info) => {
+      if (
+        info.kind === "guardrail" &&
+        typeof info.payload["ruleId"] === "string" &&
+        typeof info.payload["ruleLabel"] === "string" &&
+        typeof info.payload["actionCommand"] === "string" &&
+        typeof info.payload["detail"] === "string"
+      ) {
+        botsRef?.openDecisionCard({
+          botId: info.botId,
+          kind: "guardrail",
+          intentKey: info.signalKey,
+          payload: {
+            title: `Approve ${info.toolName}`,
+            ruleId: info.payload["ruleId"],
+            ruleLabel: info.payload["ruleLabel"],
+            actionCommand: info.payload["actionCommand"],
+            detail: info.payload["detail"],
+            signalKey: info.signalKey,
+            toolName: info.toolName,
+          },
+          ...(info.expiresAt !== undefined && { expiresAt: info.expiresAt }),
+        });
+        return;
+      }
+      if (info.kind === "guardrail" && info.payload["effect"] === "external_send") {
+        botsRef?.openDecisionCard({
+          botId: info.botId,
+          kind: "guardrail",
+          intentKey: info.signalKey,
+          payload: {
+            title: `Approve ${info.toolName}`,
+            ruleId: "external_send",
+            ruleLabel: "External send requires human approval",
+            actionCommand: `${info.toolName} ${JSON.stringify(info.payload["args"] ?? {})}`.slice(
+              0,
+              400,
+            ),
+            detail: "External actions always require explicit human approval.",
+            signalKey: info.signalKey,
+            toolName: info.toolName,
+          },
+          ...(info.expiresAt !== undefined && { expiresAt: info.expiresAt }),
+        });
+        return;
+      }
+      await skillsBridge.onGateDecisionParked(info);
+    },
+    onTurnTainted: (botId) => botsRef?.markTurnTainted(botId),
+  });
+  botBrainEngineRef = botBrainEngine;
+  const bots = createBotService({
+    environmentId,
+    environmentName: environmentName(),
+    store: botStore,
+    files: botFiles,
+    engine: botBrainEngine,
+    model: botProvider.modelRef,
+    toolPackNames: [
+      BOT_CORE_TOOL_PACK_NAME,
+      SKILLS_TOOL_PACK_NAME,
+      CONNECTOR_TOOL_PACK_NAME,
+      ROUTINES_TOOL_PACK_NAME,
+    ],
+    runPort: botRunSupervisor,
+    getPromptSections: (bot) => skillsBridge.getPromptSections(bot),
+    onBotCreated: (bot) => skillsBridge.onBotCreated(bot),
+    onBotDeleted: async (botId) => {
+      skillsBridge.onBotDeleted(botId);
+      await routines.deleteRoutinesForBot(botId);
+      await botRunSupervisor.cleanupBotWorktrees(botId);
+    },
+    beforeDecisionSettled: (card, answer) => routinesRuntime.beforeDecisionSettled(card, answer),
+    onDecisionSettled: async (card, answer) => {
+      routinesRuntime.onDecisionSettled(card, answer);
+      await skillsBridge.onDecisionSettled(card, answer);
+    },
+    preprocessUserMessage: (msg) =>
+      routinesRuntime.scrubUserMessage(msg.text, skillsBridge.preprocessUserMessage(msg)),
+  });
+  botsRef = bots;
+  const botSnapshots = createBotSnapshotPublisher({
+    stateDirectory,
+    environmentId,
+    environmentName: environmentName(),
+    bots,
+    skills,
+    routines,
+    connectors,
+    relayOrigin: () => relayOrigin(),
+    signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+    ...(options.snapshots?.hotWindowSize !== undefined && {
+      hotWindowSize: options.snapshots.hotWindowSize,
+    }),
+    ...(options.snapshots?.archivePageSize !== undefined && {
+      archivePageSize: options.snapshots.archivePageSize,
+    }),
+    ...(options.snapshots?.debounceMs !== undefined && {
+      debounceMs: options.snapshots.debounceMs,
+    }),
+    ...(options.snapshots?.fetchFn !== undefined && {
+      fetchFn: options.snapshots.fetchFn,
+    }),
+  });
+  const stopBotSnapshots = botSnapshots.start();
+  const unsubConnectorGuardrails = connectorGuardrailBridge.attachBotEvents(bots, botBrainEngine);
+  const livePreview = createLivePreviewBroker();
+  const botPushSource = createBotPushSource(bots, {
+    isBotMuted: (botId) => routines.isBotNotificationsMuted(botId),
+    ...(options.routines?.now !== undefined && { now: options.routines.now }),
+  });
+  botPushSourceRef = botPushSource;
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
   // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
@@ -433,6 +950,10 @@ async function runCompanion(
         response.setHeader("Allow", "GET, HEAD");
         return refuse(response, 405, "method_not_allowed");
       }
+      if (path.startsWith("/preview/")) {
+        track(livePreview.handleMainOriginHttp(request, response), response);
+        return;
+      }
       const pathname = new URL(path, origin).pathname;
       track(
         assets.serve(pathname).then(async (reply) => {
@@ -476,6 +997,14 @@ async function runCompanion(
         localRuntime,
         onDirectoryRead: logDirectoryRead,
         issueTicket,
+        bots,
+        livePreview,
+        skills,
+        connectors,
+        modelAccess,
+        routines,
+        botSnapshots,
+        runBotMigrationTransaction: (fn) => botsSqlite.transaction(fn),
       }),
       response,
     );
@@ -498,9 +1027,45 @@ async function runCompanion(
           : localCaller(upgrade),
     }),
   );
+  function computeNextScheduledWakeAt(): number | null {
+    const candidates = [
+      botBrainEngine.getWakeState().nextWakeAt,
+      routines.getNextScheduledWakeAt(),
+      modelAccess.getNextWakeAt(),
+    ].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    return candidates.length > 0 ? Math.min(...candidates) : null;
+  }
+
+  const cloudReporterEnabled =
+    options.cloudReporter?.enabled ?? process.env["SIGO_CLOUD_ENVIRONMENT"] === "1";
+  const cloudReporter: CloudReporter | undefined = cloudReporterEnabled
+    ? createCloudReporter({
+        environmentId,
+        relayOrigin: () => relayOrigin(),
+        signEnvironmentMessage: (message) => signEnvironmentMessage(identity.signingKey, message),
+        getNextScheduledWakeAt: computeNextScheduledWakeAt,
+        onQuotaExhausted: async () => {
+          await botSnapshots.publishAllNow().catch(() => undefined);
+          await options.cloudReporter?.onQuotaExhausted?.();
+        },
+        ...(options.cloudReporter?.intervalMs !== undefined && {
+          intervalMs: options.cloudReporter.intervalMs,
+        }),
+        ...(options.cloudReporter?.fetchFn !== undefined && {
+          fetchFn: options.cloudReporter.fetchFn,
+        }),
+        ...(options.cloudReporter?.now !== undefined && {
+          now: options.cloudReporter.now,
+        }),
+      })
+    : undefined;
+
   const projecting = agents
     .run(shutdown.signal)
     .catch((error: unknown) => backgroundFailed("Agent projection", error));
+  const supervisingBotRuns = botRunSupervisor.start(shutdown.signal);
+  const runningRoutines = routinesRuntime.startScheduler(shutdown.signal);
+  const reportingCloud = cloudReporter?.start(shutdown.signal) ?? Promise.resolve();
   const marking = marks
     .run(agents, shutdown.signal)
     .catch((error: unknown) => backgroundFailed("Inbox marks loop", error));
@@ -513,13 +1078,31 @@ async function runCompanion(
         away: () => desktopAway !== false,
         tail: (reference, lines, signal) =>
           readTerminalTail(coreSessions, environmentId, reference, lines, signal),
+        bots: botPushSource,
       },
       shutdown.signal,
     )
     .catch((error: unknown) => backgroundFailed("Push notifications", error));
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
-    await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
+    await Promise.allSettled([
+      ...pendingApi,
+      notifying,
+      marking,
+      projecting,
+      supervisingBotRuns,
+      runningRoutines,
+      reportingCloud,
+    ]);
+    unsubConnectorGuardrails();
+    stopBotSnapshots();
+    await botSnapshots.publishAllNow().catch(() => undefined);
+    await cloudReporter?.reportHibernateNow().catch(() => false);
+    await bots.close();
+    livePreview.close();
+    modelAccess.close();
+    await botBrainEngine.close();
+    botsSqlite.close();
     notifications.close();
     marks.close();
     handoff.close();
@@ -545,6 +1128,7 @@ async function runCompanion(
 
   try {
     port = await listenLoopback(server, options.port);
+    await livePreview.startIsolatedServer();
   } catch (error) {
     await stop().catch(() => undefined);
     throw error;
@@ -571,7 +1155,48 @@ async function runCompanion(
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
     void runRelayConnector(
-      { relay: target, environmentId, identity, local: { port, origin, tunnelKey } },
+      {
+        relay: target,
+        environmentId,
+        identity,
+        local: { port, origin, tunnelKey },
+        onReady: (sendFrame) => {
+          routinesRuntime.onRelayReady(sendFrame);
+          botSnapshots.schedulePublish();
+        },
+        onControlFrame: (frame, sendFrame) => {
+          if (frame.startsWith(RELAY_PREVIEW_REQUEST)) {
+            const rawJson = frame.slice(RELAY_PREVIEW_REQUEST.length);
+            let parsedJson: unknown;
+            try {
+              parsedJson = JSON.parse(rawJson);
+            } catch {
+              return true;
+            }
+            const parsed = previewProxyRequestSchema.safeParse(parsedJson);
+            if (!parsed.success) return true;
+            void livePreview
+              .handleTunneledRequest(parsed.data)
+              .then((res) => {
+                sendFrame(`${RELAY_PREVIEW_RESPONSE}${JSON.stringify(res)}`);
+              })
+              .catch(() => {
+                sendFrame(
+                  `${RELAY_PREVIEW_RESPONSE}${JSON.stringify({
+                    requestId: parsed.data.requestId,
+                    status: 502,
+                    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+                    bodyBase64: Buffer.from(
+                      JSON.stringify({ error: "preview_proxy_failed" }),
+                    ).toString("base64"),
+                  })}`,
+                );
+              });
+            return true;
+          }
+          return routinesRuntime.onRelayControlFrame(frame, sendFrame);
+        },
+      },
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) console.error(error);
@@ -604,9 +1229,18 @@ async function runCompanion(
 
   return {
     port,
+    livePreviewOrigin: () => livePreview.isolatedOrigin(),
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
+    getNextScheduledWakeAt: computeNextScheduledWakeAt,
+    reportCloudHeartbeatNow: (delta) =>
+      cloudReporter
+        ? cloudReporter.reportHeartbeatNow(delta)
+        : Promise.resolve({ sent: false, quotaExhausted: false, warning80: false }),
+    reportCloudHibernateNow: () =>
+      cloudReporter ? cloudReporter.reportHibernateNow() : Promise.resolve(false),
+    publishBotSnapshotsNow: () => botSnapshots.publishAllNow(),
     openLocalRecords(cookie, transport) {
       if (shutdown.signal.aborted) return undefined;
       const caller = localOwnerCaller(cookie);

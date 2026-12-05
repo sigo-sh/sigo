@@ -249,6 +249,46 @@ export class DesktopAccount {
   }
 
   /**
+   * Proxy an account-authenticated request to Relay Cloud/Snapshot/Webhook endpoints from the renderer
+   * without ever exposing the Account bearer token outside the main process (ADR-0014).
+   */
+  async cloudRequest(input: {
+    readonly method: "GET" | "POST" | "PUT" | "DELETE";
+    readonly path: string;
+    readonly body?: string | undefined;
+  }): Promise<{ readonly status: number; readonly body: string } | undefined> {
+    const { service } = this.#options;
+    const session = this.#session;
+    if (!service || !session) return undefined;
+    if (
+      !input.path.startsWith("/v1/cloud/") &&
+      !input.path.startsWith("/v1/environments/") &&
+      !input.path.startsWith("/v1/webhooks/routes/")
+    ) {
+      throw new Error("Unsupported cloud API path.");
+    }
+    const url = new URL(input.path, service);
+    if (url.origin !== service.origin) {
+      throw new Error("Cloud API path must stay on the configured service origin.");
+    }
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${session.token}`,
+    };
+    if (input.body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(url, {
+      method: input.method,
+      headers,
+      redirect: "error",
+      ...(input.body !== undefined && { body: input.body }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 401 && this.#session === session) {
+      this.#forgetSession();
+    }
+    return { status: response.status, body: await response.text() };
+  }
+
+  /**
    * Request a one-time BootstrapGrant for the renderer's device public key on another Computer (SIGO-167; device key lives in the renderer).
    * Clears the local session on expiry and lets errors propagate (AccountSessionExpired / GrantRefused) so the connect flow handles "Computer not in Account".
    */

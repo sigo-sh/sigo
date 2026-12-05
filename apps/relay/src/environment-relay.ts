@@ -1,4 +1,17 @@
 import {
+  previewProxyResponseSchema,
+  RELAY_PREVIEW_REQUEST,
+  RELAY_PREVIEW_RESPONSE,
+  RELAY_WEBHOOK_ACK,
+  RELAY_WEBHOOK_DELIVER,
+  RELAY_WEBHOOK_DRAIN,
+  type PreviewProxyRequest,
+  type PreviewProxyResponse,
+  type SealedWebhookDelivery,
+} from "@sigo/cloud-environments/contract";
+import { SealedWebhookMailbox } from "@sigo/cloud-environments/server";
+import {
+  isRelayId,
   MAX_RELAY_LATENCY_MS,
   MAX_TUNNEL_FRAME,
   MAX_TUNNELS,
@@ -9,6 +22,7 @@ import {
   RELAY_READY,
 } from "@sigo/relay/contract";
 import { verifyCompanionChallenge } from "@sigo/relay/server";
+import { openDurableObjectSqliteStore, type DurableObjectSqliteStorage } from "@sigo/sqlite-store";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
@@ -55,6 +69,19 @@ function randomNonce() {
     .replace(/=+$/, "");
 }
 
+function adaptStorage(storage: DurableObjectStorage): DurableObjectSqliteStorage {
+  return {
+    sql: {
+      exec(query, ...bindings) {
+        return storage.sql.exec(query, ...bindings);
+      },
+    },
+    transactionSync<T>(closure: () => T): T {
+      return storage.transactionSync(closure);
+    },
+  };
+}
+
 export interface EnvironmentStatus {
   online: boolean;
   latencyMs: number | null;
@@ -62,14 +89,33 @@ export interface EnvironmentStatus {
 }
 
 /**
- * One DO per Environment: holds only the Companion connection, browser tunnels, and online status without querying the database.
+ * One DO per Environment: holds the Companion connection, browser tunnels, online status,
+ * and the zero-knowledge `SealedWebhookMailbox` (X25519 ciphertext only, never plaintext).
  * Authorization (whether the Environment is registered, key matches, and Account owns it) is checked by the Worker against D1;
  * proof that the Companion holds the registered key happens here via challenge-response.
  */
 export class EnvironmentRelay extends DurableObject<object> {
+  private mailboxInstance: SealedWebhookMailbox | null = null;
+  private readonly pendingPreviews = new Map<
+    string,
+    {
+      readonly resolve: (value: PreviewProxyResponse | null) => void;
+      readonly timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
   constructor(ctx: DurableObjectState, env: object) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  private mailbox(): SealedWebhookMailbox {
+    if (!this.mailboxInstance) {
+      this.mailboxInstance = new SealedWebhookMailbox(
+        openDurableObjectSqliteStore(adaptStorage(this.ctx.storage)),
+      );
+    }
+    return this.mailboxInstance;
   }
 
   private connections(): [WebSocket, Connection][] {
@@ -99,12 +145,95 @@ export class EnvironmentRelay extends DurableObject<object> {
     };
   }
 
+  private deliverPendingToCompanion(socket: WebSocket): void {
+    const pending = this.mailbox().listPending();
+    for (const delivery of pending) {
+      try {
+        socket.send(RELAY_WEBHOOK_DELIVER + JSON.stringify(delivery));
+      } catch {
+        // Companion socket closed mid-flush; remaining deliveries stay queued for next connect.
+        break;
+      }
+    }
+  }
+
   async status(): Promise<EnvironmentStatus> {
     const companion = this.companion();
     const lastSeenAt = (await this.ctx.storage.get<number>(LAST_SEEN_KEY)) ?? null;
     return companion
       ? { online: true, latencyMs: companion[1].latencyMs, lastSeenAt: Date.now() }
       : { online: false, latencyMs: null, lastSeenAt };
+  }
+
+  /** Queues an X25519-sealed webhook delivery and immediately pushes it if Companion is online. */
+  async enqueueWebhook(
+    delivery: SealedWebhookDelivery,
+  ): Promise<{ queuedCount: number; deliveredLive: boolean }> {
+    const queuedCount = this.mailbox().enqueue(delivery);
+    const companion = this.companion();
+    let deliveredLive = false;
+    if (companion) {
+      try {
+        companion[0].send(RELAY_WEBHOOK_DELIVER + JSON.stringify(delivery));
+        deliveredLive = true;
+      } catch {
+        // Leave queued in mailbox until Companion reconnects and drains.
+      }
+    }
+    return { queuedCount, deliveredLive };
+  }
+
+  async listPendingWebhooks(
+    limit?: number,
+  ): Promise<{ queuedCount: number; deliveries: SealedWebhookDelivery[] }> {
+    const mailbox = this.mailbox();
+    return {
+      queuedCount: mailbox.queuedCount(),
+      deliveries: mailbox.listPending(limit),
+    };
+  }
+
+  async ackWebhook(deliveryId: string): Promise<{ acknowledged: boolean; queuedCount: number }> {
+    return this.mailbox().acknowledge(deliveryId);
+  }
+
+  async queuedWebhookCount(): Promise<number> {
+    return this.mailbox().queuedCount();
+  }
+
+  async purgeRouteWebhooks(routeId: string): Promise<number> {
+    return this.mailbox().purgeRoute(routeId);
+  }
+
+  /** Forward an authenticated Live Preview HTTP request over the active Companion control socket. */
+  async proxyPreview(
+    input: Omit<PreviewProxyRequest, "requestId">,
+  ): Promise<PreviewProxyResponse | null> {
+    const companion = this.companion();
+    if (!companion) return null;
+    const requestId = crypto.randomUUID();
+    const payload: PreviewProxyRequest = {
+      requestId,
+      method: input.method,
+      path: input.path,
+      ...(input.cookie !== undefined && { cookie: input.cookie }),
+      ...(input.accept !== undefined && { accept: input.accept }),
+    };
+
+    return new Promise<PreviewProxyResponse | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingPreviews.delete(requestId);
+        resolve(null);
+      }, 15_000);
+      this.pendingPreviews.set(requestId, { resolve, timer });
+      try {
+        companion[0].send(RELAY_PREVIEW_REQUEST + JSON.stringify(payload));
+      } catch {
+        clearTimeout(timer);
+        this.pendingPreviews.delete(requestId);
+        resolve(null);
+      }
+    });
   }
 
   async fetch(request: Request) {
@@ -168,6 +297,36 @@ export class EnvironmentRelay extends DurableObject<object> {
       return;
     }
     if (connection.role === "companion") {
+      if (typeof message === "string" && message.startsWith(RELAY_WEBHOOK_ACK)) {
+        const deliveryId = message.slice(RELAY_WEBHOOK_ACK.length).trim();
+        if (!isRelayId(deliveryId)) {
+          socket.close(1008, "Invalid relay frame");
+          return;
+        }
+        this.mailbox().acknowledge(deliveryId);
+        return;
+      }
+      if (message === RELAY_WEBHOOK_DRAIN) {
+        this.deliverPendingToCompanion(socket);
+        return;
+      }
+      if (typeof message === "string" && message.startsWith(RELAY_PREVIEW_RESPONSE)) {
+        const rawJson = message.slice(RELAY_PREVIEW_RESPONSE.length);
+        let parsedJson: unknown;
+        try {
+          parsedJson = JSON.parse(rawJson);
+        } catch {
+          return;
+        }
+        const parsed = previewProxyResponseSchema.safeParse(parsedJson);
+        if (!parsed.success) return;
+        const pending = this.pendingPreviews.get(parsed.data.requestId);
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        this.pendingPreviews.delete(parsed.data.requestId);
+        pending.resolve(parsed.data);
+        return;
+      }
       const latency =
         typeof message === "string" && message.startsWith(RELAY_LATENCY)
           ? Number(message.slice(RELAY_LATENCY.length))
@@ -229,6 +388,7 @@ export class EnvironmentRelay extends DurableObject<object> {
     } satisfies Connection);
     socket.send(RELAY_READY);
     await this.ctx.storage.put(LAST_SEEN_KEY, Date.now());
+    this.deliverPendingToCompanion(socket);
   }
 
   private closeCompanion(

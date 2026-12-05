@@ -1,8 +1,10 @@
 // Gallery: chat composite components. Messages, timestamps, and reactions come from fixed fixtures.
+import type { BotDecisionCardView } from "@sigo/bots/contract";
 import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import {
+  BotDecisionCard,
   Bubble,
   CardSlot,
   ChatCardRegistryProvider,
@@ -158,7 +160,111 @@ const REQUEST_MODES = [
   { mode: "options", options: CHAT_REQUEST_OPTIONS },
 ] as const;
 
+const GALLERY_BOT_GUARDRAIL: BotDecisionCardView = {
+  id: "gallery-guardrail",
+  botId: "bot-iris",
+  taskId: "task-43",
+  taskNumber: 43,
+  kind: "guardrail",
+  status: "pending",
+  version: 1,
+  createdAt: FIXED_NOW - 60_000,
+  updatedAt: FIXED_NOW - 60_000,
+  payload: {
+    title: "Add index to orders table",
+    ruleId: "prod_db",
+    ruleLabel: "Production writes need your approval",
+    actionCommand: 'psql "$PROD_DATABASE_URL" -f migrations/0312_orders_idx.sql',
+    detail: "On cloud-1 · lock under 2 s expected · passed on staging",
+  },
+};
+
+const GALLERY_BOT_DELIVERY: BotDecisionCardView = {
+  id: "gallery-delivery",
+  botId: "bot-iris",
+  taskId: "task-41",
+  taskNumber: 41,
+  kind: "delivery",
+  status: "pending",
+  version: 1,
+  createdAt: FIXED_NOW - 360_000,
+  updatedAt: FIXED_NOW - 60_000,
+  payload: {
+    title: "Safari payment button unresponsive",
+    proofId: "proof-41",
+    summary: ["Fixed pointer handler on iOS Safari checkout button."],
+    criteria: [{ id: "c1", text: "Checkout button responds on iOS Safari", status: "verified" }],
+    checks: ["CI passed"],
+    previewState: "ready",
+    previewTitle: "Live preview · pay page",
+    files: [{ path: "src/pay/pay-button.tsx", add: 38, del: 12 }],
+    additions: 38,
+    deletions: 12,
+    totalFiles: 1,
+  },
+};
+
 export const chatEntries: readonly GalleryEntry[] = [
+  {
+    component: "BotDecisionCard",
+    states: [
+      {
+        label: "platform=ios, kind=guardrail, state=open",
+        render: () => (
+          <BotDecisionCard
+            card={GALLERY_BOT_GUARDRAIL}
+            timeLabel="waiting 1 min"
+            onAnswer={noop}
+            onOpenTerminal={noop}
+            onReply={noop}
+          />
+        ),
+      },
+      {
+        label: "platform=ios, kind=delivery, preview=ready",
+        render: () => (
+          <BotDecisionCard
+            card={GALLERY_BOT_DELIVERY}
+            timeLabel="6 min"
+            onAnswer={noop}
+            onOpenPreview={noop}
+            onOpenFileDiff={noop}
+            onOpenTerminal={noop}
+            onReply={noop}
+          />
+        ),
+      },
+      {
+        label: "platform=ios, state=resolvedElsewhere",
+        render: () => (
+          <BotDecisionCard
+            card={{
+              ...GALLERY_BOT_GUARDRAIL,
+              id: "gallery-resolved",
+              status: "answered",
+              answeredBy: "MacBook Pro",
+              answer: { decision: "approve" },
+            }}
+            currentDeviceLabel="iPhone"
+            timeLabel="2 min ago"
+          />
+        ),
+      },
+      {
+        label: "platform=ios, state=stale",
+        render: () => (
+          <BotDecisionCard
+            card={{
+              ...GALLERY_BOT_GUARDRAIL,
+              id: "gallery-stale",
+              status: "expired",
+              staleReason: "Expired · task canceled",
+            }}
+          />
+        ),
+      },
+    ],
+  },
   {
     component: "RequestCard",
     states: [

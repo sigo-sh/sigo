@@ -54,6 +54,14 @@ export interface DesktopWorkbench {
     credential(): Promise<unknown>;
     grant(environmentId: string, key: DeviceKey): Promise<unknown>;
   };
+  /** Account-authenticated Cloud/Snapshot/Webhook request proxy (Account bearer never leaves main process). */
+  cloud?: {
+    request(input: {
+      readonly method: "GET" | "POST" | "PUT" | "DELETE";
+      readonly path: string;
+      readonly body?: string | undefined;
+    }): Promise<unknown>;
+  };
   /**
    * One-time login handoff credential for "Add phone" (along with Service and Account display name); undefined
    * when signed out or when this computer is not linked to the Account. The ticket is requested from
@@ -72,6 +80,14 @@ export interface DesktopWorkbench {
   loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
   /** Invoked when the launch-at-login setting changes automatically with the Account; returns an unsubscribe function. */
   onLoginItemChange(listener: () => void): () => void;
+  /** Authenticated Live Preview window (Decision 0050): opens an isolated separate BrowserWindow with a one-time Companion grant. */
+  livePreview?: {
+    open(input: {
+      readonly title: string;
+      readonly grantToken: string;
+      readonly redeemUrl?: string | undefined;
+    }): Promise<void>;
+  };
   /** Invoked when the main-process Account state changes; returns an unsubscribe function. */
   onAccountChange(listener: () => void): () => void;
 }

@@ -58,6 +58,11 @@ export {
   unreadTitleClassName,
 } from "./primitives/unread-title/UnreadTitle.tsx";
 export { SpaceTile } from "./primitives/space-tile/SpaceTile.tsx";
+export {
+  BotAvatar,
+  type BotAvatarProps,
+  type BotAvatarSize,
+} from "./primitives/bot-avatar/BotAvatar.tsx";
 export { spaceTileTone, type SpaceTileTone } from "@sigo/design-tokens";
 export { KeyCap } from "./primitives/key-cap/KeyCap.tsx";
 
@@ -168,6 +173,10 @@ export {
   type RequestCardProps,
   type RequestOption,
 } from "./patterns/request-card/RequestCard.tsx";
+export {
+  BotDecisionCard,
+  type BotDecisionCardProps,
+} from "./patterns/bot-decision-card/BotDecisionCard.tsx";
 export { DateDivider } from "./patterns/chat/DateDivider.tsx";
 export { dateDividerLabel } from "./patterns/chat/dateDividerLabel.ts";
 export { CHAT_MENU_ACTIONS, hasMenuActions } from "./patterns/chat/chatActions.ts";

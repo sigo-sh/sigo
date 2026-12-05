@@ -13,28 +13,39 @@ const desktop = { host: true, local: true };
 const localBrowser = { host: false, local: true };
 const hosted = { host: false, local: false };
 
-describe("设置分区", () => {
-  test("有本机环境连接才有「通用」", () => {
-    expect(settingsSections(true)).toEqual(["general", "appearance", "keyboard", "account"]);
-    expect(settingsSections(false)).toEqual(["appearance", "keyboard", "account"]);
+describe("settings sections", () => {
+  test("includes general only when connected to a local environment, and always includes plan", () => {
+    expect(settingsSections(true)).toEqual([
+      "general",
+      "appearance",
+      "keyboard",
+      "account",
+      "plan",
+    ]);
+    expect(settingsSections(false)).toEqual(["appearance", "keyboard", "account", "plan"]);
   });
 
-  test("三种工作台都能打开快捷键设置深链", () => {
-    const section = settingsParamSchema.parse("keyboard");
+  test("all three shells can open keyboard and plan settings deep links", () => {
+    const keyboard = settingsParamSchema.parse("keyboard");
+    const plan = settingsParamSchema.parse("plan");
     expect(
-      [desktop, localBrowser, hosted].map((shell) => section && resolveSection(section, shell)),
+      [desktop, localBrowser, hosted].map((shell) => keyboard && resolveSection(keyboard, shell)),
     ).toEqual(["keyboard", "keyboard", "keyboard"]);
+    expect(
+      [desktop, localBrowser, hosted].map((shell) => plan && resolveSection(plan, shell)),
+    ).toEqual(["plan", "plan", "plan"]);
   });
 
-  test("默认分区：桌面「通用」，浏览器（含本机浏览器）「外观」", () => {
+  test("default section is general on desktop and appearance in browsers", () => {
     expect(defaultSection(desktop)).toBe("general");
     expect(defaultSection(localBrowser)).toBe("appearance");
     expect(defaultSection(hosted)).toBe("appearance");
   });
 
-  test("不属于这个壳的分区回落到默认分区，其余原样", () => {
+  test("unsupported sections fall back to default while valid ones stay as-is", () => {
     expect(resolveSection("general", hosted)).toBe("appearance");
     expect(resolveSection("general", localBrowser)).toBe("general");
     expect(resolveSection("account", hosted)).toBe("account");
+    expect(resolveSection("plan", hosted)).toBe("plan");
   });
 });

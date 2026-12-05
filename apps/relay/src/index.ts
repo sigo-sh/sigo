@@ -11,6 +11,25 @@ import {
   type RateLimitRule,
 } from "@sigo/accounts/server";
 import {
+  CLOUD_ENVIRONMENTS_PATH,
+  CLOUD_PLAN_PATH,
+  CLOUD_USAGE_PATH,
+  environmentPreviewPath,
+  OAUTH_CALLBACK_PATH,
+  readBotMigrationSnapshotPath,
+  readBotPresenceSnapshotPath,
+  readBotReadArchivePagePath,
+  readBotReadSnapshotPath,
+  readCloudEnvironmentPath,
+  readEnvironmentPreviewPath,
+  readEnvironmentWebhookMailboxPath,
+  readMigrationStagePath,
+  readWebhookIngressToken,
+  readWebhookRoutePath,
+  WEBHOOK_ROUTES_PATH,
+} from "@sigo/cloud-environments/contract";
+import { forgetCloudAccount } from "@sigo/cloud-environments/server";
+import {
   readLiveActivityInstallationPath,
   readPushCredentialPath,
   readPushGatewayPath,
@@ -33,6 +52,18 @@ import {
 
 import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
+import {
+  handleBotMigrationSnapshot,
+  handleBotPresenceSnapshot,
+  handleBotReadArchivePage,
+  handleBotReadSnapshot,
+  handleCloudEnvironmentAction,
+  handleCloudMigrationStage,
+  handleCloudPlan,
+  handleCloudUsage,
+  handleCreateCloudEnvironment,
+} from "./cloud-api.ts";
+import type { CloudEnvironmentDO } from "./cloud-environment.ts";
 import { openDatabase } from "./database.ts";
 import { ENVIRONMENT_KEY_HEADER, type EnvironmentRelay } from "./environment-relay.ts";
 import {
@@ -46,11 +77,21 @@ import {
   handlePushInstallationRequest,
 } from "./push-gateway.ts";
 import { matchRoute } from "./routes.ts";
+import {
+  handleEnvironmentWebhookMailbox,
+  handleOAuthCallback,
+  handleRegisterWebhookRoute,
+  handleWebhookIngress,
+  handleWebhookRouteAction,
+} from "./webhook-api.ts";
 
+export { CloudEnvironmentDO } from "./cloud-environment.ts";
 export { EnvironmentRelay } from "./environment-relay.ts";
 
 interface Env extends ApnsBindings {
   ENVIRONMENT_RELAY: DurableObjectNamespace<EnvironmentRelay>;
+  CLOUD_ENVIRONMENT: DurableObjectNamespace<CloudEnvironmentDO>;
+  CLOUD_STORAGE: R2Bucket;
   DB: D1Database;
   SIGO_WEB_ORIGIN: string;
   // Account service (accounts context): account routes are unavailable when secrets or origin are missing.
@@ -68,6 +109,8 @@ interface Env extends ApnsBindings {
   SIGO_ENVIRONMENT_QUOTA?: string;
   // Access token passed by the push gateway when forwarding to Expo Push (required when enhanced push security is enabled on the Expo project).
   EXPO_ACCESS_TOKEN?: string;
+  // Server-side billing/admin secret required to call `PUT /v1/cloud/plan` (fails closed with 403 when unset).
+  SIGO_CLOUD_ADMIN_SECRET?: string;
 }
 
 /** Resolve browser credential to Account ID: only accepts Account JWTs, verified locally against JWKS (ADR-0002). */
@@ -119,14 +162,43 @@ async function environmentStatuses(env: Env, ids: string[]) {
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+
+  // Stateless zero-persistence OAuth callback redirector (ADR-0030): handled before opening D1 or DOs.
+  if (url.pathname === OAUTH_CALLBACK_PATH) {
+    return handleOAuthCallback(request, env.SIGO_WEB_ORIGIN);
+  }
+
   // Account service and Relay share one Worker and one D1 database (ADR-0002/0003); routes owned by accounts are handled there first.
   const accountConfig = readAccountServiceConfig(env);
-  const url = new URL(request.url);
   const db = openDatabase(env.DB);
+  const cloudDeps = {
+    db,
+    cloudEnvironments: env.CLOUD_ENVIRONMENT,
+    environmentRelays: env.ENVIRONMENT_RELAY,
+    storage: env.CLOUD_STORAGE,
+  };
+
+  // Public sealed-box webhook ingress (`hooks.<service>/wh/<token>` or `<service>/wh/<token>`).
+  const webhookToken = readWebhookIngressToken(url.pathname);
+  if (webhookToken) {
+    return handleWebhookIngress(request, webhookToken, cloudDeps);
+  }
+
   const accounts = accountConfig
     ? createAccountService(db, accountConfig, {
         beforeDeleteAccount: async (accountId) => {
           await forgetLiveActivityAccount(db, accountId);
+          const r2Keys = await forgetCloudAccount(db, accountId);
+          const listedMigrations = await env.CLOUD_STORAGE.list({
+            prefix: `migrations/${accountId}/`,
+          });
+          for (const obj of listedMigrations.objects) {
+            r2Keys.push(obj.key);
+          }
+          if (r2Keys.length > 0) {
+            await env.CLOUD_STORAGE.delete(r2Keys);
+          }
           await unlinkAccountEnvironments(db, accountId);
         },
       })
@@ -164,6 +236,80 @@ async function route(request: Request, env: Env): Promise<Response> {
           apns: readApns(env),
         })
       );
+
+    // Cloud usage, plan, provisioning, and webhook route repointing (account-authenticated).
+    if (url.pathname === CLOUD_USAGE_PATH) {
+      return handleCloudUsage(request, accounts, accountConfig, db);
+    }
+    if (url.pathname === CLOUD_PLAN_PATH) {
+      return handleCloudPlan(request, accounts, accountConfig, db, env.SIGO_CLOUD_ADMIN_SECRET);
+    }
+    if (url.pathname === CLOUD_ENVIRONMENTS_PATH) {
+      return handleCreateCloudEnvironment(request, accounts, accountConfig, cloudDeps);
+    }
+    const migrationId = readMigrationStagePath(url.pathname);
+    if (migrationId) {
+      return handleCloudMigrationStage(request, migrationId, accounts, accountConfig, cloudDeps);
+    }
+    const webhookAction = readWebhookRoutePath(url.pathname);
+    if (webhookAction) {
+      return handleWebhookRouteAction(request, webhookAction, accounts, accountConfig, cloudDeps);
+    }
+  }
+
+  // Routes accepting either Account Bearer or Companion environment-key signatures.
+  if (url.pathname === WEBHOOK_ROUTES_PATH) {
+    return handleRegisterWebhookRoute(request, accounts, accountConfig, db);
+  }
+  const cloudEnvRoute = readCloudEnvironmentPath(url.pathname);
+  if (cloudEnvRoute) {
+    return handleCloudEnvironmentAction(request, cloudEnvRoute, accounts, accountConfig, cloudDeps);
+  }
+  const presenceEnvId = readBotPresenceSnapshotPath(url.pathname);
+  if (presenceEnvId) {
+    return handleBotPresenceSnapshot(request, presenceEnvId, accounts, accountConfig, cloudDeps);
+  }
+  const readArchiveRoute = readBotReadArchivePagePath(url.pathname);
+  if (readArchiveRoute) {
+    return handleBotReadArchivePage(
+      request,
+      readArchiveRoute.environmentId,
+      readArchiveRoute.botId,
+      readArchiveRoute.pageId,
+      accounts,
+      accountConfig,
+      cloudDeps,
+    );
+  }
+  const readSnapshotRoute = readBotReadSnapshotPath(url.pathname);
+  if (readSnapshotRoute) {
+    return handleBotReadSnapshot(
+      request,
+      readSnapshotRoute.environmentId,
+      readSnapshotRoute.botId,
+      accounts,
+      accountConfig,
+      cloudDeps,
+    );
+  }
+  const migrationSnapshotRoute = readBotMigrationSnapshotPath(url.pathname);
+  if (migrationSnapshotRoute) {
+    return handleBotMigrationSnapshot(
+      request,
+      migrationSnapshotRoute.environmentId,
+      migrationSnapshotRoute.botId,
+      accounts,
+      accountConfig,
+      cloudDeps,
+    );
+  }
+  const previewRoute = readEnvironmentPreviewPath(url.pathname);
+  if (previewRoute) {
+    return handleEnvironmentPreviewProxy(request, url, previewRoute, env, db);
+  }
+  const mailboxRoute = readEnvironmentWebhookMailboxPath(url.pathname);
+  if (mailboxRoute) {
+    return handleEnvironmentWebhookMailbox(request, mailboxRoute, cloudDeps);
   }
 
   // Push gateway: Companion calls directly with a signature from the Environment private key, without an Account session.
@@ -228,6 +374,100 @@ async function route(request: Request, env: Env): Promise<Response> {
   const headers = new Headers(request.headers);
   headers.set(ENVIRONMENT_KEY_HEADER, link.publicKey);
   return relay.fetch(new Request(request, { headers }));
+}
+
+const PREVIEW_SANDBOX_CSP =
+  "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors 'none'";
+
+function decodeBase64Bytes(base64: string): Uint8Array {
+  if (!base64) return new Uint8Array();
+  const binary = atob(base64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+/**
+ * Proxies authenticated remote Web & Mobile Live Preview requests (`/v1/environments/:id/preview/redeem`
+ * and `/v1/environments/:id/preview/app/*`) over the environment's Companion control socket.
+ * Rewrites `Location` and `Set-Cookie` paths under `/v1/environments/:id/preview/*` and enforces
+ * `CSP: sandbox` so proxied preview content can never access Relay origin state.
+ */
+async function handleEnvironmentPreviewProxy(
+  request: Request,
+  url: URL,
+  previewRoute: { readonly environmentId: string; readonly previewPath: string },
+  env: Env,
+  db: ReturnType<typeof openDatabase>,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return Response.json(
+      { error: "method_not_allowed" },
+      { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } },
+    );
+  }
+  const link = await findEnvironmentLink(db, previewRoute.environmentId);
+  if (!link) {
+    return Response.json(
+      { error: "unknown_environment" },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const cookieHeader = request.headers.get("Cookie") ?? undefined;
+  const acceptHeader = request.headers.get("Accept") ?? undefined;
+  const proxied = await env.ENVIRONMENT_RELAY.getByName(previewRoute.environmentId).proxyPreview({
+    method: request.method,
+    path: `${previewRoute.previewPath}${url.search}`,
+    ...(cookieHeader !== undefined && { cookie: cookieHeader }),
+    ...(acceptHeader !== undefined && { accept: acceptHeader }),
+  });
+
+  if (!proxied) {
+    return Response.json(
+      { error: "environment_offline" },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const outHeaders = new Headers();
+  const isHttps = url.protocol === "https:";
+  for (const [key, value] of Object.entries(proxied.headers)) {
+    const lower = key.toLowerCase();
+    if (lower === "location" && value.startsWith("/preview/")) {
+      outHeaders.set("Location", environmentPreviewPath(previewRoute.environmentId, value));
+      continue;
+    }
+    if (lower === "set-cookie") {
+      const rewrittenPath = value.replace(
+        /Path=\/preview\/app\//i,
+        `Path=/v1/environments/${previewRoute.environmentId}/preview/app/`,
+      );
+      outHeaders.set(
+        "Set-Cookie",
+        isHttps && !/;\s*Secure\b/i.test(rewrittenPath)
+          ? `${rewrittenPath}; Secure`
+          : rewrittenPath,
+      );
+      continue;
+    }
+    outHeaders.set(key, value);
+  }
+  // Always enforce Relay-side security headers after copying proxied headers.
+  outHeaders.set("Cache-Control", "no-store");
+  outHeaders.set("Referrer-Policy", "no-referrer");
+  outHeaders.set("X-Content-Type-Options", "nosniff");
+  if (previewRoute.previewPath.startsWith("/preview/app/")) {
+    outHeaders.set("Content-Security-Policy", PREVIEW_SANDBOX_CSP);
+  }
+
+  const body = request.method === "HEAD" ? null : decodeBase64Bytes(proxied.bodyBase64);
+  return new Response(body, {
+    status: proxied.status,
+    headers: outHeaders,
+  });
 }
 
 /**

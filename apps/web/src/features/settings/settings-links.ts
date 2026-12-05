@@ -5,7 +5,13 @@ import { z } from "zod";
 // (`service`, Space, terminal). Refreshing, copying the URL, and Back/Forward restore the same section, and closing returns to the previous page.
 
 /** Settings section: `general` appears only with a local environment connection (desktop, local browser); all other sections are universal. */
-export const settingsSectionSchema = z.enum(["general", "appearance", "keyboard", "account"]);
+export const settingsSectionSchema = z.enum([
+  "general",
+  "appearance",
+  "keyboard",
+  "account",
+  "plan",
+]);
 export type SettingsSection = z.infer<typeof settingsSectionSchema>;
 
 /** Root route `settings` search param: invalid sections are dropped so the dialog stays closed. */
@@ -14,8 +20,8 @@ export const settingsParamSchema = settingsSectionSchema.optional().catch(undefi
 /** Sections visible to a shell, in navigation order. */
 export function settingsSections(local: boolean): readonly SettingsSection[] {
   return local
-    ? ["general", "appearance", "keyboard", "account"]
-    : ["appearance", "keyboard", "account"];
+    ? ["general", "appearance", "keyboard", "account", "plan"]
+    : ["appearance", "keyboard", "account", "plan"];
 }
 
 /** Shell capabilities: whether a native shell (Host, desktop) or local environment connection (desktop, local browser) is present. */

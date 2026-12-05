@@ -23,8 +23,8 @@ Manifest records (`docs/design/manifest.json`):
 
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
-| platform=desktop, plan=freeTrial / pro / quotaExhausted | desktop | not-started | 0 |
-| platform=web, plan=pro | web | not-started | 0 |
+| platform=desktop, plan=freeTrial / pro / quotaExhausted | desktop | implemented | 1 |
+| platform=web, plan=pro | web | implemented | 0 |
 
 State screenshots (run `pnpm design:render DeskPlanUsage` into `docs/design/export/DeskPlanUsage/`, 2×, not committed):
 

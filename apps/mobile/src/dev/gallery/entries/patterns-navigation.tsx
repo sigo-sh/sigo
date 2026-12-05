@@ -113,7 +113,7 @@ function FilterHeaderDemo() {
   );
 }
 
-type TabKey = "inbox" | "spaces";
+type TabKey = "inbox" | "bots" | "spaces";
 
 function HomeTabBarDemo() {
   const [selected, setSelected] = useState<TabKey>("inbox");
@@ -128,6 +128,11 @@ function HomeTabBarDemo() {
             badge: 3,
             badgeLabel: "3 need you",
           },
+          {
+            key: "bots",
+            label: "Bots",
+            icon: { sf: "circle.hexagongrid.fill", md: "hub" },
+          },
           { key: "spaces", label: "Spaces", icon: { sf: "square.stack.fill", md: "view_agenda" } },
         ]}
         selected={selected}
@@ -135,6 +140,7 @@ function HomeTabBarDemo() {
         inbox={
           <Text className="p-4 text-body text-fg">Inbox · Native glass tab bar · 3 need you</Text>
         }
+        bots={<Text className="p-4 text-body text-fg">Bots · Chat list</Text>}
         spaces={<Text className="p-4 text-body text-fg">Spaces · Native tab</Text>}
       />
     </View>

@@ -11,10 +11,17 @@ import {
   type ApiRoute,
   type OwnerCaller,
 } from "./api-context.ts";
+import { BOT_MIGRATION_AND_SNAPSHOT_ROUTES } from "./bot-migration-api.ts";
+import { BOT_ROUTES } from "./bots-api.ts";
+import { BOT_DELIVERY_ROUTES } from "./bots-delivery-api.ts";
+import { CONNECTOR_ROUTES } from "./connectors-api.ts";
 import { DEVICE_ROUTES, deviceAccess } from "./device-api.ts";
 import { readJson, reject, send, workbenchRequest, writeResponse } from "./http-io.ts";
 import { INBOX_ROUTES } from "./inbox-api.ts";
+import { MODEL_ACCESS_ROUTES } from "./model-access-api.ts";
 import { OWNER_ROUTES } from "./owner-api.ts";
+import { ROUTINE_ROUTES } from "./routines-api.ts";
+import { SKILL_ROUTES } from "./skills-api.ts";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "./workbench.ts";
 
 export type { ApiCaller, ApiOptions, LocalRuntime } from "./api-context.ts";
@@ -28,6 +35,13 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...OWNER_ROUTES,
   ...DEVICE_ROUTES,
   ...INBOX_ROUTES,
+  ...BOT_ROUTES,
+  ...BOT_DELIVERY_ROUTES,
+  ...BOT_MIGRATION_AND_SNAPSHOT_ROUTES,
+  ...SKILL_ROUTES,
+  ...CONNECTOR_ROUTES,
+  ...MODEL_ACCESS_ROUTES,
+  ...ROUTINE_ROUTES,
 };
 
 /**
@@ -67,11 +81,12 @@ export async function handleApi(
   }
   // Body size limit matches desktop protocol and Relay tunnel: reject with 413 before dispatching (workbench API contract test).
   const path = request.url ?? "/";
-  if (Number(request.headers["content-length"]) > MAX_WORKBENCH_BODY_BYTES) {
+  const route = routeOf(path);
+  const maxBodyBytes = route?.maxBodyBytes ?? MAX_WORKBENCH_BODY_BYTES;
+  if (Number(request.headers["content-length"]) > maxBodyBytes) {
     request.resume();
     return reject(response, 413, "payload_too_large");
   }
-  const route = routeOf(path);
   if (caller.kind === "owner") return handleOwner(request, response, caller, options, path, route);
   return handleDevice(request, response, options, path, route);
 }

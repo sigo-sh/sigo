@@ -37,7 +37,7 @@ vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ fg: "foreground", surfaceCanvas: "canvas", fillRegular: "regular" }),
 }));
 
-function props(selected: "inbox" | "spaces" = "inbox"): HomeTabBarProps {
+function props(selected: "inbox" | "bots" | "spaces" = "inbox"): HomeTabBarProps {
   return {
     items: [
       {
@@ -45,13 +45,19 @@ function props(selected: "inbox" | "spaces" = "inbox"): HomeTabBarProps {
         label: "Inbox",
         icon: { sf: "tray.fill", md: "inbox" },
         badge: 102,
-        badgeLabel: "102 个等你处理",
+        badgeLabel: "102 items need you",
+      },
+      {
+        key: "bots",
+        label: "Bots",
+        icon: { sf: "circle.hexagongrid.fill", md: "hub" },
       },
       { key: "spaces", label: "Spaces", icon: { sf: "square.stack.fill", md: "view_agenda" } },
     ],
     selected,
     onSelect: vi.fn(),
     inbox: null,
+    bots: null,
     spaces: null,
   };
 }
@@ -62,8 +68,8 @@ beforeEach(() => {
   state.router.navigate.mockClear();
 });
 
-describe("首页原生标签导航", () => {
-  it("iOS 把玻璃与选中态交给系统；标签点按回传外壳，角标包含请求数", () => {
+describe("HomeTabBar native tab navigation", () => {
+  it("delegates glass and selection to iOS, forwards Bots and Spaces tab presses, and caps badge at 99+", () => {
     const input = props();
     const root = createRoot();
     act(() =>
@@ -79,33 +85,37 @@ describe("首页原生标签导航", () => {
     expect(bar?.props.minimizeBehavior).toBe("never");
     expect(bar?.props.disableTransparentOnScrollEdge).toBe(true);
     const triggers = root.container.queryAll((node) => node.type === "NativeTabTrigger");
-    expect(triggers[0]?.props.accessibilityLabel).toBe("Inbox, 102 个等你处理");
+    expect(triggers).toHaveLength(3);
+    expect(triggers.map((trigger) => trigger.props.name)).toEqual(["index", "bots", "spaces"]);
+    expect(triggers[0]?.props.accessibilityLabel).toBe("Inbox, 102 items need you");
     expect(
       root.container.queryAll((node) => node.type === "NativeTabBadge")[0]?.props.children,
     ).toBe("99+");
     act(() => triggers[1]?.props.listeners.tabPress());
+    expect(input.onSelect).toHaveBeenCalledWith("bots");
+    act(() => triggers[2]?.props.listeners.tabPress());
     expect(input.onSelect).toHaveBeenCalledWith("spaces");
     act(() => root.unmount());
   });
 
-  it("外壳从终端或推送选择 Spaces 时同步路由；设置隐藏底栏而不移除标签", () => {
+  it("syncs Bots and Spaces routes when shell switches tabs and hides bar without unmounting triggers", () => {
     const root = createRoot();
     act(() =>
       root.render(
-        <HomeTabContext value={{ ...props("spaces"), hidden: true }}>
+        <HomeTabContext value={{ ...props("bots"), hidden: true }}>
           <HomeTabLayout />
         </HomeTabContext>,
       ),
     );
-    expect(state.router.navigate).toHaveBeenCalledWith("/spaces");
+    expect(state.router.navigate).toHaveBeenCalledWith("/bots");
     expect(root.container.queryAll((node) => node.type === "NativeTabs")[0]?.props.hidden).toBe(
       true,
     );
-    expect(root.container.queryAll((node) => node.type === "NativeTabTrigger")).toHaveLength(2);
+    expect(root.container.queryAll((node) => node.type === "NativeTabTrigger")).toHaveLength(3);
     act(() => root.unmount());
   });
 
-  it("Android 给系统 Material 3 底栏提供背景和选中指示器", () => {
+  it("supplies Material 3 background and indicator on Android", () => {
     state.platform.OS = "android";
     const root = createRoot();
     act(() =>
@@ -125,11 +135,13 @@ describe("首页原生标签导航", () => {
     act(() => root.unmount());
   });
 
-  it("仅接受内部初始标签地址；系统扫码、终端与登录 URL 不得改写标签路由", () => {
+  it("accepts only internal initial tab paths and blocks external deep links", () => {
+    expect(redirectSystemPath({ path: "/bots", initial: true })).toBe("/bots");
     expect(redirectSystemPath({ path: "/spaces", initial: true })).toBe("/spaces");
     for (const path of [
       "sigo://add-device?code=test",
       "sigo://inbox",
+      "sigo://inbox?group=attention",
       "sigo://auth/callback",
       "https://sigo.sh/terminals/t1",
     ]) {

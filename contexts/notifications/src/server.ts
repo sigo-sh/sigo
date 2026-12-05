@@ -16,15 +16,21 @@ import { z } from "zod";
 
 import {
   deliverySchema,
+  formatBotLiveActivityText,
   liveActivityAssociatedData,
   MAX_LIVE_ACTIVITY_INSTALLATIONS,
   MAX_SEALED_FRONT_LENGTH,
   MAX_SEALED_PUSH_LENGTH,
+  PUSH_BOT_QUESTION_CATEGORY,
   PUSH_PLACEHOLDER,
   PUSH_REQUEST_CATEGORY,
   pushAssociatedData,
   pushGatewayPath,
   pushRegistrationSchema,
+  botPushTargetSchema,
+  type BotPushCategory,
+  type BotPushOption,
+  type BotPushTarget,
   type PushAlertState,
   type PushContent,
   type PushPlatform,
@@ -64,6 +70,41 @@ export interface NotificationsOptions {
   gateway?: PushGatewayConfig | undefined;
 }
 
+/** Single Bot DecisionCard alert candidate produced by the host environment (Companion). */
+export interface BotPushAlert {
+  readonly key: string;
+  readonly category: BotPushCategory;
+  readonly environmentId: string;
+  readonly botId: string;
+  readonly botName: string;
+  readonly cardId: string;
+  readonly cardVersion: number;
+  readonly taskId?: string | undefined;
+  readonly taskNumber?: number | undefined;
+  readonly title: string;
+  readonly message: string;
+  readonly tail?: readonly string[] | undefined;
+  readonly options?: readonly BotPushOption[] | undefined;
+  readonly createdAt: number;
+  readonly resolved: boolean;
+}
+
+/** Aggregated Bot task counts for iOS Live Activity (`IOSLockScreen` `scene=bots`, Decision 0053). */
+export interface BotLiveActivitySummary {
+  readonly running: number;
+  readonly waiting: number;
+  readonly frontTitle?: string | undefined;
+  readonly frontMessage?: string | undefined;
+  readonly frontSince?: number | undefined;
+}
+
+/** Narrow port connecting `@sigo/bots` alerts and Live Activity counts into `Notifications`. */
+export interface BotPushSource {
+  listAlerts(): readonly BotPushAlert[];
+  liveActivity(): BotLiveActivitySummary;
+  subscribe(listener: () => void): () => void;
+}
+
 /** Three things the push loop asks of the environment: whether a terminal is actively viewed on a device, whether the computer is unattended, and trailing screen lines. */
 export interface PushContext {
   /** True while a Trusted device is actively viewing this terminal in the foreground; suppresses push notifications. */
@@ -75,6 +116,8 @@ export interface PushContext {
   away(): boolean;
   /** Up to `lines` trailing lines from the terminal screen; returns an empty array if unreadable. */
   tail(reference: TerminalReference, lines: number, signal: AbortSignal): Promise<string[]>;
+  /** Optional Bot alert and Live Activity source wired by Companion (SIGO-378). */
+  bots?: BotPushSource | undefined;
 }
 
 const gatewayRowSchema = z.object({
@@ -309,6 +352,27 @@ function nextMidnight(now: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
 }
 
+const BOT_ALERT_TIERS: Record<
+  BotPushCategory,
+  { interruptionLevel: "time-sensitive" | "active"; priority: "high" }
+> = {
+  guardrail: { interruptionLevel: "time-sensitive", priority: "high" },
+  question: { interruptionLevel: "time-sensitive", priority: "high" },
+  delivery: { interruptionLevel: "active", priority: "high" },
+  error: { interruptionLevel: "active", priority: "high" },
+};
+
+function botCollapseOf(key: string): string {
+  return createHash("sha256").update(key).digest("base64url").slice(0, 32);
+}
+
+function botThreadOf(environmentId: string, botId: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify(["bot", environmentId, botId]))
+    .digest("base64url")
+    .slice(0, 22);
+}
+
 /**
  * Builds an Expo Push message. iOS sends placeholder copy with `mutableContent` so the Notification Service Extension decrypts and rewrites it;
  * Android sends a data-only message that the app decrypts before displaying. No title, prompt, or terminal content appears in cleartext fields.
@@ -316,15 +380,18 @@ function nextMidnight(now: number) {
 export function pushMessage(
   recipient: { token: string; platform: PushPlatform },
   envelope: { registration: string; sealed: string },
-  content: Pick<PushContent, "state" | "collapse">,
+  content: Pick<PushContent, "state" | "collapse" | "bot">,
   badge: number,
 ): { to: string } & SealedPushMessage {
   // "Handled elsewhere" quietly replaces the original notification (passive), but must use high priority: APNs priority 5 may be delayed or dropped by iOS,
   // leaving the original notification on the lock screen (verified on device in SIGO-80; priority 10 + passive replaces in place).
+  const botCategory = content.bot?.category;
   const tier =
     content.state === "handled"
       ? ({ interruptionLevel: "passive", priority: "high" } as const)
-      : ALERT_TIERS[content.state];
+      : botCategory !== undefined
+        ? BOT_ALERT_TIERS[botCategory]
+        : ALERT_TIERS[content.state];
   const common = {
     to: recipient.token,
     ttl: PUSH_TTL_SECONDS,
@@ -333,6 +400,17 @@ export function pushMessage(
   };
   // Android uses data messages; replacement relies on the app using `collapse` as the tag after decryption, since Expo's tag field has no effect.
   if (recipient.platform === "android") return common;
+  // Lock-screen quick-reply actions are strictly restricted to terminal blocked requests and Bot `question` cards (Decision 0053).
+  const categoryId =
+    content.state === "handled"
+      ? undefined
+      : botCategory !== undefined
+        ? botCategory === "question"
+          ? PUSH_BOT_QUESTION_CATEGORY
+          : undefined
+        : content.state === "blocked"
+          ? PUSH_REQUEST_CATEGORY
+          : undefined;
   return {
     ...common,
     title: PUSH_PLACEHOLDER.title,
@@ -340,7 +418,7 @@ export function pushMessage(
     mutableContent: true,
     interruptionLevel: tier.interruptionLevel,
     badge,
-    ...(content.state === "blocked" && { categoryId: PUSH_REQUEST_CATEGORY }),
+    ...(categoryId !== undefined && { categoryId }),
     ...(content.collapse && { collapseId: content.collapse }),
   };
 }
@@ -561,6 +639,9 @@ export class Notifications {
       this.#syncProjectionBaseline(source.current());
       this.#wake.abort();
     });
+    const unsubscribeBots = context.bots?.subscribe(() => {
+      this.#wake.abort();
+    });
     try {
       while (!signal.aborted) {
         const wake = (this.#wake = new AbortController()).signal;
@@ -573,6 +654,7 @@ export class Notifications {
         if (!more && !signal.aborted) await this.#sleep(signal, wake);
       }
     } finally {
+      unsubscribeBots?.();
       unsubscribe();
       await this.#retireLiveActivity();
     }
@@ -598,7 +680,7 @@ export class Notifications {
         .get(device);
       return typeof row?.registration === "string" ? row.registration : undefined;
     }, signal);
-    await this.#reportLiveActivity(source, trusted, signal).catch(() => {
+    await this.#reportLiveActivity(source, trusted, context.bots, signal).catch(() => {
       // Gateway temporarily unavailable: retry on next pass.
       this.#liveActivity = undefined;
     });
@@ -606,7 +688,12 @@ export class Notifications {
       return false;
     await this.#checkReceipts(signal);
     const projected = source.current();
-    if (!projected) return false;
+    let botMore = false;
+    if (context.bots) {
+      await this.#withdrawHandledBots(context.bots, trustedDeviceIds, signal);
+      botMore = await this.#sendPendingBots(context.bots, trustedDeviceIds, signal);
+    }
+    if (!projected) return botMore;
     this.#syncProjectionBaseline(projected);
     this.#recordHandled((request) => projected.resolve(request));
     await this.#withdrawHandled(
@@ -615,7 +702,13 @@ export class Notifications {
       trustedDeviceIds,
       signal,
     );
-    return this.#sendPending(projected.inbox.entries, trustedDeviceIds, context, signal);
+    const terminalMore = await this.#sendPending(
+      projected.inbox.entries,
+      trustedDeviceIds,
+      context,
+      signal,
+    );
+    return botMore || terminalMore;
   }
 
   /** Sleep until woken or until the earliest pending receipt check is due. */
@@ -664,6 +757,7 @@ export class Notifications {
   async #reportLiveActivity(
     source: InboxSource,
     trusted: ReadonlySet<string>,
+    botSource: BotPushSource | undefined,
     signal: AbortSignal,
   ) {
     const gateway = this.#gateway;
@@ -690,13 +784,34 @@ export class Notifications {
     const waiting = entries
       .filter(({ group, mark }) => group === "attention" && mark.snoozedUntil === null)
       .toSorted(compareInboxEntries);
+    const botLive = botSource?.liveActivity();
+    const botRunning = botLive?.running ?? 0;
+    const botWaiting = botLive?.waiting ?? 0;
+    const hasBots = botRunning > 0 || botWaiting > 0;
     const counts = {
-      waiting: Math.min(waiting.length, 9999),
-      working: Math.min(entries.filter(({ group }) => group === "active").length, 9999),
+      waiting: Math.min(waiting.length + botWaiting, 9999),
+      working: Math.min(
+        entries.filter(({ group }) => group === "active").length + botRunning,
+        9999,
+      ),
       doneToday: Math.min(typeof doneToday === "number" ? doneToday : 0, 9999),
     };
     const first = waiting[0];
-    const front = first && fitLiveActivityFront({ title: first.title, message: first.message });
+    const baseFront: LiveActivityFront | undefined = first
+      ? {
+          title: first.title,
+          message: first.message,
+          ...(hasBots && { bots: { running: botRunning, waiting: botWaiting } }),
+        }
+      : hasBots
+        ? {
+            title: botLive?.frontTitle ?? "Bots",
+            message: botLive?.frontMessage ?? formatBotLiveActivityText(botRunning, botWaiting),
+            bots: { running: botRunning, waiting: botWaiting },
+          }
+        : undefined;
+    const front = baseFront && fitLiveActivityFront(baseFront);
+    const frontSince = first?.since ?? botLive?.frontSince ?? (hasBots ? now : 0);
     const keys = this.#db
       .prepare(
         `SELECT k.device, k.installation, k.key, r.registration FROM live_activity_keys k
@@ -719,7 +834,7 @@ export class Notifications {
       counts,
       front: front
         ? {
-            since: first.since ?? 0,
+            since: frontSince,
             sealed: Object.fromEntries(
               keys
                 .filter(({ installation }) => only === undefined || installation === only)
@@ -735,11 +850,11 @@ export class Notifications {
     await this.#credentials?.reportLiveActivity(
       keys,
       report,
-      JSON.stringify([counts, first?.since, front]),
+      JSON.stringify([counts, frontSince, front]),
       signal,
     );
     if (!service) return;
-    const signature = JSON.stringify([counts, first?.since, front, keys]);
+    const signature = JSON.stringify([counts, frontSince, front, keys]);
     const reported = this.#liveActivity;
     if (
       reported?.service === service.origin &&
@@ -934,6 +1049,153 @@ export class Notifications {
           await Promise.all(sending);
           return true;
         }
+      }
+    }
+    await Promise.all(sending);
+    return false;
+  }
+
+  /** Replace unread Bot DecisionCard notifications with "Handled elsewhere" once settled. */
+  async #withdrawHandledBots(
+    botSource: BotPushSource,
+    trustedDeviceIds: () => readonly string[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    const trusted = new Set(trustedDeviceIds());
+    const activeKeys = new Set(
+      botSource
+        .listAlerts()
+        .filter((alert) => !alert.resolved)
+        .map((alert) => alert.key),
+    );
+    const rows = this.#db
+      .prepare(
+        `SELECT d.id, d.device, d.request_key AS requestKey, d.request, r.registration,
+           r.key AS encryptionKey, r.token, r.platform, r.registered_at AS registeredAt,
+           r.done_only_when_away AS doneOnlyWhenAway
+         FROM deliveries d JOIN registrations r ON r.device = d.device
+         WHERE d.alert LIKE 'bot:%' AND d.read_at IS NULL
+           AND d.replaced_at IS NULL AND d.state IN ('submitted', 'provider_accepted', 'unknown')
+           AND d.sent_at > ? AND r.token <> '' AND r.platform IN ('ios', 'android')`,
+      )
+      .all(Date.now() - PUSH_TTL_SECONDS * 1000);
+    if (!rows.length) return;
+    const replaced = this.#db.prepare(
+      "UPDATE deliveries SET replaced_at = ?, handled_at = ? WHERE id = ?",
+    );
+    const sending: Promise<void>[] = [];
+    const badgeCount = activeKeys.size;
+    for (const row of rows) {
+      signal.throwIfAborted();
+      const { id, requestKey: alertKey, request: stored } = row;
+      if (typeof id !== "string" || typeof alertKey !== "string" || typeof stored !== "string")
+        continue;
+      if (activeKeys.has(alertKey)) continue;
+      const now = Date.now();
+      replaced.run(now, now, id);
+      const recipient = recipientSchema.parse(row);
+      if (!trusted.has(recipient.device)) continue;
+      const parsedTarget = botPushTargetSchema.safeParse(JSON.parse(stored));
+      if (!parsedTarget.success) continue;
+      const botTarget: BotPushTarget = parsedTarget.data;
+      const content: PushContent = fitPushContent({
+        deliveryId: id,
+        state: "handled",
+        title: botTarget.botName,
+        message: null,
+        tail: [],
+        thread: botThreadOf(botTarget.environmentId, botTarget.botId),
+        request: null,
+        collapse: botCollapseOf(alertKey),
+        bot: botTarget,
+      });
+      sending.push(
+        this.#deliver(
+          recipient,
+          pushMessage(recipient, seal(recipient, content), content, badgeCount),
+          randomUUID(),
+          signal,
+        ).then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+    }
+    await Promise.all(sending);
+  }
+
+  /** Deliver E2E encrypted Bot alerts across guardrail, delivery, error, and question categories. */
+  async #sendPendingBots(
+    botSource: BotPushSource,
+    trustedDeviceIds: () => readonly string[],
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const trusted = new Set(trustedDeviceIds());
+    const recipients = this.#db
+      .prepare(
+        `SELECT device, registration, key AS encryptionKey, token, platform, registered_at AS registeredAt,
+           done_only_when_away AS doneOnlyWhenAway
+         FROM registrations WHERE token <> '' AND platform IN ('ios', 'android')`,
+      )
+      .all()
+      .map((row) => recipientSchema.parse(row))
+      .filter(({ device }) => trusted.has(device));
+    if (!recipients.length) return false;
+    const activeAlerts = botSource.listAlerts().filter((alert) => !alert.resolved);
+    if (!activeAlerts.length) return false;
+    const reserve = this.#db.prepare(`
+      INSERT OR IGNORE INTO deliveries (id, device, request_key, request, state, sent_to, sent_at, alert, read_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const sending: Promise<void>[] = [];
+    const badgeCount = activeAlerts.length;
+    const badges = () => badgeCount;
+    for (const alert of activeAlerts) {
+      signal.throwIfAborted();
+      const target: BotPushTarget = {
+        environmentId: alert.environmentId,
+        botId: alert.botId,
+        botName: alert.botName,
+        cardId: alert.cardId,
+        cardVersion: alert.cardVersion,
+        ...(alert.taskId !== undefined && { taskId: alert.taskId }),
+        ...(alert.taskNumber !== undefined && { taskNumber: alert.taskNumber }),
+        category: alert.category,
+        ...(alert.category === "question" &&
+          alert.options &&
+          alert.options.length > 0 && { options: alert.options.slice(0, 3) }),
+      };
+      const now = Date.now();
+      for (const recipient of recipients) {
+        const id = randomUUID();
+        const reserved = reserve.run(
+          id,
+          recipient.device,
+          alert.key,
+          JSON.stringify(target),
+          "pending",
+          recipient.token,
+          now,
+          `bot:${alert.category}`,
+          null,
+        ).changes;
+        if (!reserved) continue;
+        const content: PushContent = fitPushContent({
+          deliveryId: id,
+          state: alert.category === "error" ? "error" : "blocked",
+          title: alert.title,
+          message: alert.message,
+          tail: alert.tail ? [...alert.tail] : [],
+          thread: botThreadOf(alert.environmentId, alert.botId),
+          request: null,
+          collapse: botCollapseOf(alert.key),
+          bot: target,
+        });
+        sending.push(this.#send(recipient, id, content, badges, signal));
+      }
+      if (sending.length >= 20) {
+        await Promise.all(sending);
+        return true;
       }
     }
     await Promise.all(sending);

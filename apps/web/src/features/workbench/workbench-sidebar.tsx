@@ -3,8 +3,12 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { SplitSidebar } from "../../ui/index.ts";
+import { useAccountBotInbox, useAccountBots, useBotsSidebarHidden } from "../bots/bots-api.ts";
+import { buildBotsSidebarSection } from "../bots/bots-sidebar.tsx";
+import { NewBotDialog } from "../bots/new-bot-dialog.tsx";
 import { useInboxes } from "../inbox/inbox-api.ts";
 import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
+import { QueueModeDialog } from "../inbox/queue-mode-dialog.tsx";
 import { CommandPalette } from "./command-palette.tsx";
 import { ComputerFilter } from "./computer-filter.tsx";
 import {
@@ -90,6 +94,7 @@ export function WorkbenchSidebar({
   current,
   sidebarCollapsed,
   selectedSpace,
+  selectedBotId,
   chrome,
   onCollapse,
 }: {
@@ -99,8 +104,10 @@ export function WorkbenchSidebar({
   /** Currently open terminal (standalone terminal page). */
   current: TerminalReference | undefined;
   sidebarCollapsed: boolean;
-  /** Space displayed in the workbench main area; undefined on a terminal page. */
+  /** Space displayed in the workbench main area; undefined on a terminal or Bot page. */
   selectedSpace: { environmentId: string; coreId: string; spaceId: string } | undefined;
+  /** Currently open Bot conversation ID, if viewing a Bot page. */
+  selectedBotId?: string | undefined;
   /** Footer entries and badge count provided by the platform shell. */
   chrome: {
     noticeCount: number;
@@ -108,18 +115,43 @@ export function WorkbenchSidebar({
   };
   onCollapse: () => void;
 }) {
-  const desktop = useWorkbench().host;
+  const workbench = useWorkbench();
+  const desktop = workbench.host;
   const nextHint = useShortcutHint("next-attention", desktop);
   const { computers, signedIn } = useComputers(directory, directoryError);
   const { filter, setFilter } = useComputerFilter();
   const visible = visibleComputers(computers, signedIn ? filter : "all");
-  const inboxes = useInboxes(visible.map(({ environmentId }) => environmentId));
+  const visibleEnvIds = visible.map(({ environmentId }) => environmentId);
+  const inboxes = useInboxes(visibleEnvIds);
+  const { bots, presenceByEnv } = useAccountBots(
+    visibleEnvIds,
+    visible.map((computer) => ({
+      environmentId: computer.environmentId,
+      name: computer.name,
+      offline: computer.status === "offline",
+      isCloud: computer.isCloud,
+      cloudState: computer.cloudState,
+      quotaExhausted: computer.quotaExhausted,
+    })),
+  );
+  const { entries: botInboxTasks } = useAccountBotInbox(visibleEnvIds);
   const inbox = mergeInboxes(visible, inboxes);
+  const hasQueueItems =
+    botInboxTasks.some((entry) => entry.inboxGroup === "attention" && entry.pendingCard) ||
+    (inbox.inbox?.entries ?? []).some((entry) => entry.group === "attention" && !entry.mark.muted);
   // Inbox row subtitles use a terminal -> Space mapping sharing the same layout queries as Spaces.
   const spaceNames = useTerminalSpaceNames(visible);
   const scope =
     visible.length === computers.length ? "All computers" : (visible[0]?.name ?? "All computers");
+  const [botsOpen, setBotsOpen] = useState(true);
   const [inboxOpen, setInboxOpen] = useState(true);
+  const [newBotOpen, setNewBotOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const { hidden: botsHidden, hide: hideBots, show: showBots } = useBotsSidebarHidden();
+  const onlineLocalComputer = visible.find((c) => !c.isCloud && c.status === "online");
+  const newBotTarget = onlineLocalComputer ??
+    visible.find(({ local }) => local) ??
+    visible[0] ?? { environmentId: workbench.environmentId, name: "This computer" };
   const { paletteOpen, paletteGeneration, openPalette, closePalette } = useWorkbenchOverlays();
   const settingsOpen = useSearch({ strict: false, select: (search) => !!search.settings });
   useShortcut("command-palette", () => {
@@ -148,7 +180,22 @@ export function WorkbenchSidebar({
           />
         ))}
         <SplitSidebar
-          aria-label="Inbox and Spaces"
+          aria-label={
+            !botsHidden && bots.length > 0 ? "Bots, Spaces and Inbox" : "Inbox and Spaces"
+          }
+          leading={
+            botsHidden
+              ? undefined
+              : buildBotsSidebarSection({
+                  bots,
+                  presenceByEnv,
+                  selectedBotId,
+                  open: botsOpen,
+                  onOpenChange: setBotsOpen,
+                  onNewBot: () => setNewBotOpen(true),
+                  onHide: hideBots,
+                })
+          }
           top={{
             slot: "sidebar-spaces",
             title: "Spaces",
@@ -178,14 +225,29 @@ export function WorkbenchSidebar({
           bottom={{
             slot: "sidebar-inbox",
             title: "Inbox",
-            adornment: !inboxOpen && <InboxBadge state={inbox} />,
-            action: nextHint && (
-              <kbd
-                title="Next needs you"
-                className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
-              >
-                {nextHint}
-              </kbd>
+            adornment: !inboxOpen && <InboxBadge state={inbox} botTasks={botInboxTasks} />,
+            action: (
+              <div className="flex items-center gap-1">
+                {hasQueueItems && (
+                  <button
+                    type="button"
+                    data-slot="inbox-queue-button"
+                    title="Handle one by one"
+                    onClick={() => setQueueOpen(true)}
+                    className="inline-flex h-4.5 flex-none cursor-pointer items-center rounded-capsule border-0 bg-fill-regular px-2 text-caption font-medium text-fg-muted transition-colors outline-none hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus"
+                  >
+                    Handle one by one
+                  </button>
+                )}
+                {nextHint && (
+                  <kbd
+                    title="Next needs you"
+                    className="mr-1.5 inline-flex h-4.5 flex-none items-center rounded-capsule bg-fill-regular px-1.75 font-sans text-caption text-fg-subtle"
+                  >
+                    {nextHint}
+                  </kbd>
+                )}
+              </div>
             ),
             open: inboxOpen,
             onOpenChange: setInboxOpen,
@@ -194,6 +256,7 @@ export function WorkbenchSidebar({
             content: (
               <InboxPanel
                 state={inbox}
+                botTasks={botInboxTasks}
                 current={current}
                 sidebarCollapsed={sidebarCollapsed}
                 spaceNames={spaceNames}
@@ -211,12 +274,30 @@ export function WorkbenchSidebar({
           scope={scope}
           filtered={visible.length !== computers.length}
           entries={inbox.inbox?.entries ?? []}
+          bots={bots}
+          botsHidden={botsHidden}
+          onNewBot={() => setNewBotOpen(true)}
+          onShowBots={showBots}
           spaceNames={spaceNames}
           selectedSpace={
             selectedSpace && directory
               ? { environmentId: directory.environmentId, coreId: selectedSpace.coreId }
               : undefined
           }
+        />
+        <NewBotDialog
+          open={newBotOpen}
+          onOpenChange={setNewBotOpen}
+          environmentId={newBotTarget.environmentId}
+          computerName={newBotTarget.name}
+          localOnline={Boolean(onlineLocalComputer)}
+          onCreated={showBots}
+        />
+        <QueueModeDialog
+          open={queueOpen}
+          botTasks={botInboxTasks}
+          terminalEntries={inbox.inbox?.entries ?? []}
+          onClose={() => setQueueOpen(false)}
         />
       </div>
     </aside>

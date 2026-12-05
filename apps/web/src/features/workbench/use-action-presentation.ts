@@ -19,7 +19,7 @@ import { useShortcutConfiguration, useShortcutTargets } from "./shortcuts.ts";
 import { useWorkbench } from "./workbench-context.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
-export type PresentedActionId = ShortcutId | "add-phone";
+export type PresentedActionId = ShortcutId | "add-phone" | "new-bot" | "show-bots";
 
 const ACTION_IDS = Object.keys(SHORTCUT_ACTIONS).filter((id): id is ShortcutId =>
   Object.hasOwn(SHORTCUT_ACTIONS, id),
@@ -60,7 +60,10 @@ function presentation(action: Omit<PresentedAction, "searchText">): PresentedAct
   };
 }
 
-export function useActionPresentation(): PresentedAction[] {
+export function useActionPresentation(options?: {
+  readonly canCreateBot?: boolean | undefined;
+  readonly botsHidden?: boolean | undefined;
+}): PresentedAction[] {
   const { host, localEnvironmentId } = useWorkbench();
   const targets = useShortcutTargets();
   const { paletteUnavailable } = useWorkbenchOverlays();
@@ -154,14 +157,44 @@ export function useActionPresentation(): PresentedAction[] {
       });
     },
   );
+  if (options?.canCreateBot) {
+    rows.push(
+      presentation({
+        id: "new-bot",
+        label: "New Bot",
+        scope: "Workbench",
+        target: "Bots",
+        condition: "Create a persistent Bot with a template or imported SOUL.md / MEMORY.md",
+        unavailable: undefined,
+        bindings: [],
+        mode: undefined,
+        local: false,
+      }),
+    );
+  }
+  if (options?.botsHidden) {
+    rows.push(
+      presentation({
+        id: "show-bots",
+        label: "Show Bots in sidebar",
+        scope: "Workbench",
+        target: "Sidebar",
+        condition: "Restore the hidden Bots section in the sidebar",
+        unavailable: undefined,
+        bindings: [],
+        mode: undefined,
+        local: false,
+      }),
+    );
+  }
   if (localEnvironmentId !== undefined) {
     rows.push(
       presentation({
         id: "add-phone",
         label: "Add phone",
         scope: "Workbench",
-        target: "Local environment",
-        condition: "Requires local environment; sign in to connect",
+        target: "This computer",
+        condition: "Requires this computer; sign in to connect",
         unavailable: undefined,
         bindings: [],
         mode: undefined,

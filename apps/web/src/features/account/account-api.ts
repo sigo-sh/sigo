@@ -40,6 +40,11 @@ function loadToken(service: URL) {
   }
 }
 
+/** Read the stored Account Bearer token for the selected Service origin; undefined when signed out. */
+export function readAccountBearerToken(service: URL): string | undefined {
+  return loadToken(service);
+}
+
 function saveToken(service: URL, token: string | undefined) {
   try {
     if (token) localStorage.setItem(tokenKey(service), token);

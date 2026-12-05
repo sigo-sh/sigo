@@ -64,6 +64,11 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     grant: (environmentId: string, key: unknown): Promise<unknown> =>
       electron.ipcRenderer.invoke("relay-grant", environmentId, key),
   },
+  // Cloud Environment, zero-wake snapshot, and webhook repoint proxy: Account bearer stays in main process.
+  cloud: {
+    request: (input: { method: string; path: string; body?: string }): Promise<unknown> =>
+      electron.ipcRenderer.invoke("cloud-request", input),
+  },
   // One-time login handoff credential for "Add phone": the Account session stays in the main process; the renderer only gets the credential embedded in the QR code.
   addDeviceLogin: {
     issue: (): Promise<unknown> => electron.ipcRenderer.invoke("account-issue-add-device-login"),
@@ -88,6 +93,11 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     const notify = () => listener();
     electron.ipcRenderer.on("login-item-changed", notify);
     return () => electron.ipcRenderer.off("login-item-changed", notify);
+  },
+  // Authenticated Live Preview: opens a separate isolated BrowserWindow redeeming a one-time Companion grant (Decision 0050).
+  livePreview: {
+    open: (input: { title: string; grantToken: string; redeemUrl?: string }): Promise<void> =>
+      electron.ipcRenderer.invoke("desktop-open-live-preview", input),
   },
   onAccountChange: (listener: () => void): (() => void) => {
     const notify = () => listener();

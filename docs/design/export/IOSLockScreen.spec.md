@@ -22,7 +22,7 @@ Manifest records (`docs/design/manifest.json`):
 | State | Platform | Implementation | Deviations |
 | --- | --- | --- | --- |
 | scene=terminal | ios | implemented | 2 |
-| scene=bots | ios | not-started | 0 |
+| scene=bots | ios | implemented | 1 |
 
 State screenshots (run `pnpm design:render IOSLockScreen` into `docs/design/export/IOSLockScreen/`, 2×, not committed):
 

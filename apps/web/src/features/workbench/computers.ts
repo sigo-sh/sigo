@@ -1,9 +1,11 @@
+import type { CloudEnvironmentState } from "@sigo/cloud-environments/contract";
 import { isRelayId } from "@sigo/relay/contract";
 import type { InboxEntry, TerminalDirectory, TerminalInbox } from "@sigo/terminals/contract";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { accountEnvironmentsQuery, accountSessionQuery } from "../account/account-session.ts";
+import { useCloudUsage } from "../cloud/cloud-api.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import { computerClient } from "../environment/environment-api.ts";
 import {
@@ -40,6 +42,12 @@ export interface Computer {
   approvalCode: string | undefined;
   /** Most recently read directory; undefined if never read. */
   directory: TerminalDirectory | undefined;
+  /** True when this environment is a managed Sigo Cloud environment. */
+  isCloud?: boolean | undefined;
+  /** Managed Cloud environment runtime state (`running`, `hibernated`, `waking`). */
+  cloudState?: CloudEnvironmentState | undefined;
+  /** True when monthly cloud quota is 100% exhausted (viewing stays unlocked; continued work paused). */
+  quotaExhausted?: boolean | undefined;
 }
 
 /** Failed to read another computer's directory: access failure reason, plus verification code when waiting for approval. */
@@ -132,13 +140,31 @@ export function useComputers(
   const browser = useBrowserAccountComputers(localBrowser ? workbench.service : undefined);
   const desktopSignedIn = useDesktopAccount().data?.kind === "signed_in";
   const desktopListed = useDesktopEnvironments(desktopSignedIn).data?.environments ?? [];
+  const cloudUsage = useCloudUsage();
+  const cloudById = new Map(
+    (cloudUsage.data?.environments ?? []).map((env) => [env.environmentId, env]),
+  );
   const signedIn = host ? desktopSignedIn : browser.signedIn;
   const remoteInMain = (host || localBrowser) && !currentIsLocal ? environmentId : undefined;
-  const remotes = !signedIn
+  const baseRemotes = !signedIn
     ? []
     : host
       ? desktopListed.filter(({ self }) => !self)
       : browser.listed.filter(({ id }) => id !== localEnvironmentId);
+  const baseRemoteIds = new Set(baseRemotes.map(({ id }) => id));
+  const extraCloudRemotes = signedIn
+    ? (cloudUsage.data?.environments ?? [])
+        .filter(
+          (env) =>
+            env.environmentId !== localEnvironmentId && !baseRemoteIds.has(env.environmentId),
+        )
+        .map((env) => ({
+          id: env.environmentId,
+          name: env.name,
+          online: env.state === "running" && !cloudUsage.data?.exhausted,
+        }))
+    : [];
+  const remotes = [...baseRemotes, ...extraCloudRemotes];
 
   const localClient =
     localEnvironmentId !== undefined ? computerClient(workbench, localEnvironmentId) : undefined;
@@ -150,16 +176,24 @@ export function useComputers(
   );
 
   // All remote computers share the `/api/environment/stream` store with the main area with zero periodic `/api/terminals` polling.
+  // Never open live projection streams to Hibernated or quota-exhausted Cloud environments (zero container wakes!).
   const remoteStreams = useEnvironmentProjections(
-    remotes.map(({ id }) => ({
-      client: computerClient(workbench, id),
-      host,
-      enabled: host || id !== remoteInMain,
-    })),
+    remotes.map(({ id }) => {
+      const cloudEnv = cloudById.get(id);
+      const avoidWake =
+        cloudEnv !== undefined &&
+        (cloudEnv.state !== "running" || Boolean(cloudUsage.data?.exhausted));
+      return {
+        client: computerClient(workbench, id),
+        host,
+        enabled: !avoidWake && (host || id !== remoteInMain),
+      };
+    }),
   );
 
-  // Hosted Web: list only the computer in the main area on this page.
-  if (!host && !localBrowser)
+  // Hosted Web: list only the computer in the main area on this page (plus cloud metadata if applicable).
+  if (!host && !localBrowser) {
+    const currentCloud = current ? cloudById.get(current.environmentId) : undefined;
     return {
       signedIn: false,
       computers: current
@@ -172,10 +206,16 @@ export function useComputers(
               status: currentError ? "offline" : "online",
               approvalCode: undefined,
               directory: current,
+              ...(currentCloud && {
+                isCloud: true,
+                cloudState: currentCloud.state,
+                quotaExhausted: Boolean(cloudUsage.data?.exhausted),
+              }),
             },
           ]
         : [],
     };
+  }
 
   const localDirectory = remoteInMain ? localProjection.projection?.directory : current;
   const localSidebarError =
@@ -199,22 +239,35 @@ export function useComputers(
   remotes.forEach(({ id, name, online }, index) => {
     const stream = remoteStreams[index];
     const inMain = id === remoteInMain;
+    const cloudEnv = cloudById.get(id);
+    const cloudExhausted = Boolean(cloudEnv && cloudUsage.data?.exhausted);
     const directory =
       stream?.projection?.directory ??
       (inMain && current?.environmentId === id ? current : undefined);
+    const resolvedStatus: ComputerStatus = cloudEnv
+      ? cloudExhausted || cloudEnv.state !== "running"
+        ? "offline"
+        : inMain && currentError
+          ? "offline"
+          : projectionComputerStatus(stream, online)
+      : inMain && currentError
+        ? "offline"
+        : inMain && !host && current
+          ? "online"
+          : projectionComputerStatus(stream, online);
     computers.push({
       environmentId: id,
-      name,
+      name: cloudEnv?.name ?? name,
       local: false,
       current: inMain,
-      status:
-        inMain && currentError
-          ? "offline"
-          : inMain && !host && current
-            ? "online"
-            : projectionComputerStatus(stream, online),
+      status: resolvedStatus,
       approvalCode: stream?.approval?.waiting.code,
       directory,
+      ...(cloudEnv && {
+        isCloud: true,
+        cloudState: cloudEnv.state,
+        quotaExhausted: cloudExhausted,
+      }),
     });
   });
   return { signedIn, computers };

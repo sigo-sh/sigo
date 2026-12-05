@@ -28,6 +28,10 @@ export {
   AvatarImage,
 } from "./avatar.tsx";
 export { Badge, badgeVariants } from "./badge.tsx";
+export { BotAvatar } from "./bot-avatar.tsx";
+export type { BotAvatarProps, BotAvatarSize } from "./bot-avatar.tsx";
+export { BotDecisionCard } from "./bot-decision-card.tsx";
+export type { BotDecisionCardProps } from "./bot-decision-card.tsx";
 export {
   Breadcrumb,
   BreadcrumbEllipsis,

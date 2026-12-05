@@ -7,9 +7,15 @@ import { homeTabRoutes } from "./route-context.js";
 // ExpoRoot caches the route tree by linking reference; keep it stable across Inbox stream refreshes to avoid remounting tabs.
 const linking = {};
 
+function tabLocation(selected: HomeTabBarProps["selected"]): string {
+  if (selected === "bots") return "/bots";
+  if (selected === "spaces") return "/spaces";
+  return "/";
+}
+
 /** NativeTabs container matching Sigla: delegates native material, selection state, sizing, and interaction to the OS. */
 export function HomeTabBar(props: HomeTabBarProps) {
-  const [location] = useState(() => (props.selected === "spaces" ? "/spaces" : "/"));
+  const [location] = useState(() => tabLocation(props.selected));
   return (
     <HomeTabContext value={props}>
       <ExpoRoot context={homeTabRoutes} location={location} linking={linking} />

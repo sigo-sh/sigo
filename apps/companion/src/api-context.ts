@@ -1,12 +1,20 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Access } from "@sigo/access/server";
+import type { BotService } from "@sigo/bots/server";
+import type { ConnectorService } from "@sigo/connectors/server";
 import type { CompanionStatus } from "@sigo/environment/contract";
 import type { CoreChoice, CoreLog } from "@sigo/environment/server";
+import type { ModelAccessService } from "@sigo/model-access/server";
 import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications/server";
+import type { RoutineService } from "@sigo/routines/server";
+import type { SkillService } from "@sigo/skills/server";
+import type { SqliteExecutor } from "@sigo/sqlite-store";
 import type { TerminalTarget } from "@sigo/terminals/server";
 
 import type { AccountLinker } from "./account-link.ts";
+import type { BotSnapshotPublisher } from "./bot-snapshots.ts";
+import type { LivePreviewBroker } from "./live-preview.ts";
 import type { Onboarding } from "./onboarding.ts";
 import type { OwnerAccessOptions } from "./owner-access.ts";
 import type { WorkbenchAccess, WorkbenchOptions } from "./workbench.ts";
@@ -42,6 +50,22 @@ export interface ApiOptions extends WorkbenchOptions {
   localRuntime: LocalRuntime;
   /** Local owner "Add phone": issues an AddDeviceTicket (`/api/access/tickets/issue`). */
   issueTicket: OwnerAccessOptions["issueTicket"];
+  /** Authoritative Bot domain service backed by `bots.sqlite`, `SOUL.md`/`MEMORY.md`, and `BrainEnginePort`. */
+  bots: BotService;
+  /** Authenticated Live Preview grant & proxy broker for Delivery evidence previews (SIGO-373). */
+  livePreview: LivePreviewBroker;
+  /** Authoritative Skills domain service (`SKILL.md`, Official skills, workspace discovery, taint lineage). */
+  skills: SkillService;
+  /** External Connectors service (`conn_*` tables, envelope-encrypted credentials, per-Bot grants, frozen MCP manifests). */
+  connectors: ConnectorService;
+  /** Environment-scoped model credentials, CLI detection, slots, and quota window service (`@sigo/model-access`). */
+  modelAccess: ModelAccessService;
+  /** Standing Routines service (`Schedule`, deterministic hysteresis `Condition`, and sealed `Webhook` triggers). */
+  routines: RoutineService;
+  /** End-to-end encrypted zero-wake presence & read snapshot publisher (ADR-0030, SIGO-379). */
+  botSnapshots: BotSnapshotPublisher;
+  /** Runs multi-context Bot migration writes atomically inside a single `bots.sqlite` transaction. */
+  runBotMigrationTransaction: <T>(fn: (tx: SqliteExecutor) => T) => T;
 }
 
 /** Local owner: session exchanged with local credentials by the local browser or desktop main process; full permissions, shown as "This computer" when taking control. */
@@ -92,6 +116,7 @@ export interface ApiRoute {
   owner?: OwnerHandler;
   device?: DeviceHandler;
   otherCaller?: "refuse" | "unknown";
+  maxBodyBytes?: number;
 }
 
 /** Local owner's workbench access: requires no device proof, shows "This computer" on Take control, and closes streams when the session ends (Companion stops) or core changes. */

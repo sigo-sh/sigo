@@ -15,6 +15,10 @@ private let unreadableTitle = "Sigo"
 private let unreadableBody =
   "Unable to decrypt this notification. Open Sigo to re-enable notifications."
 
+struct BotPushTarget: Decodable {
+  let category: String
+}
+
 struct PushContent: Decodable {
   let deliveryId: String
   let state: String
@@ -22,6 +26,7 @@ struct PushContent: Decodable {
   let message: String?
   let tail: [String]
   let thread: String
+  let bot: BotPushTarget?
 }
 
 final class NotificationService: UNNotificationServiceExtension {
@@ -47,13 +52,29 @@ final class NotificationService: UNNotificationServiceExtension {
       content.title = push.title.isEmpty ? unreadableTitle : push.title
       content.body = Self.body(of: push)
       content.threadIdentifier = push.thread
-      // Only notifications still in Needs you carry action buttons; strip buttons when "Handled elsewhere" replaces the original notification.
-      if push.state != "blocked" { content.categoryIdentifier = "" }
+      // Lock-screen quick-reply actions are restricted to active terminal requests and Bot question cards (Decision 0053).
+      let allowsQuickReply: Bool
+      if push.state == "handled" {
+        allowsQuickReply = false
+      } else if let bot = push.bot {
+        allowsQuickReply = bot.category == "question"
+      } else {
+        allowsQuickReply = push.state == "blocked"
+      }
+      if !allowsQuickReply { content.categoryIdentifier = "" }
       if #available(iOS 15.0, *) {
-        switch push.state {
-        case "blocked": content.interruptionLevel = .timeSensitive
-        case "done", "handled": content.interruptionLevel = .passive
-        default: content.interruptionLevel = .active
+        if push.state == "handled" || push.state == "done" {
+          content.interruptionLevel = .passive
+        } else if let bot = push.bot {
+          switch bot.category {
+          case "guardrail", "question": content.interruptionLevel = .timeSensitive
+          default: content.interruptionLevel = .active
+          }
+        } else {
+          switch push.state {
+          case "blocked": content.interruptionLevel = .timeSensitive
+          default: content.interruptionLevel = .active
+          }
         }
       }
     } else {

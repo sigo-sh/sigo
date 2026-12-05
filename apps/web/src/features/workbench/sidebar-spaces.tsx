@@ -1,7 +1,8 @@
+import { formatCloudEnvironmentStatusLabel } from "@sigo/cloud-environments/headless";
 import type { InboxEntry } from "@sigo/terminals/contract";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { GitBranch, Pencil, Plus } from "lucide-react";
+import { Cloud, GitBranch, Pencil, Plus } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import {
@@ -278,16 +279,41 @@ export function ComputerSpaces({
       },
     );
   }
+  const cloudStatusLabel =
+    computer.isCloud && computer.cloudState
+      ? formatCloudEnvironmentStatusLabel(computer.cloudState, Boolean(computer.quotaExhausted))
+      : undefined;
+  const cloudDotStatus: "done" | "active" | "idle" =
+    computer.isCloud && !computer.quotaExhausted
+      ? computer.cloudState === "running"
+        ? "done"
+        : computer.cloudState === "waking"
+          ? "active"
+          : "idle"
+      : "idle";
   return (
     <section
       aria-label={name}
       data-slot="computer-spaces"
       data-status={status}
+      data-cloud={computer.isCloud ? "true" : undefined}
+      data-cloud-state={
+        computer.isCloud ? (computer.quotaExhausted ? "paused" : computer.cloudState) : undefined
+      }
       className="flex flex-col gap-px"
     >
       {/* Sticky group header: keeps `+` within reach when scrolling a long list of Spaces. */}
       <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-ground pr-1 pl-2 text-caption font-medium text-fg-subtle">
-        {status === "offline" || status === "refused" ? (
+        {computer.isCloud ? (
+          <>
+            <Cloud aria-hidden="true" className="size-3 flex-none text-fg-muted" />
+            <StatusDot
+              status={cloudDotStatus}
+              variant="dot"
+              title={cloudStatusLabel ?? header.label}
+            />
+          </>
+        ) : status === "offline" || status === "refused" ? (
           <span
             aria-hidden="true"
             data-slot="status-dot"
@@ -298,8 +324,13 @@ export function ComputerSpaces({
         ) : (
           <StatusDot status={header.dot} variant="dot" title={header.label} />
         )}
-        <span className="sr-only">{header.label}</span>
+        <span className="sr-only">{cloudStatusLabel ?? header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>
+        {cloudStatusLabel && (
+          <span data-slot="cloud-env-status" className="flex-none text-caption text-fg-subtle">
+            {cloudStatusLabel}
+          </span>
+        )}
         {isDirectoryStale(directory) && (
           <span
             role="status"
@@ -352,7 +383,15 @@ export function ComputerSpaces({
         </p>
       )}
       {!directory && status === "offline" && (
-        <p className="m-0 px-2 text-body-sm text-fg-subtle">Offline; Spaces not loaded yet.</p>
+        <p className="m-0 px-2 text-body-sm text-fg-subtle">
+          {computer.isCloud
+            ? computer.quotaExhausted
+              ? "Paused; cloud hours used up."
+              : computer.cloudState === "waking"
+                ? "Waking up…"
+                : "Hibernated; wakes automatically when needed."
+            : "Offline; Spaces not loaded yet."}
+        </p>
       )}
       {offlineMachines.map((machine) => (
         <p

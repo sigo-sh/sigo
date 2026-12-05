@@ -3,6 +3,7 @@ import {
   trustedDevicesSchema,
   type ProofPurpose,
 } from "@sigo/access/contract";
+import type { BotApiTransport } from "@sigo/bots/client";
 import {
   ENVIRONMENT_STREAM_PATH,
   readEnvironmentStreamEvents,
@@ -257,4 +258,41 @@ export async function registerPush(
     signal,
   );
   await reply.discard();
+}
+
+/**
+ * Create a `@sigo/bots/client` transport backed by mobile's E2E encrypted Relay connection.
+ * Uses the `bots` DPoP proof purpose with automatic 401 session re-join via `postWithDevice`.
+ */
+export function createMobileBotTransport(environment: EnvironmentConnection): BotApiTransport {
+  return {
+    async postJson(path, body, signal) {
+      const effectiveSignal = signal ?? AbortSignal.timeout(25_000);
+      const reply = await postWithDevice(environment, path, "bots", body, effectiveSignal);
+      return readJson(reply);
+    },
+    async openStream(path, body, signal) {
+      const effectiveSignal = signal ?? new AbortController().signal;
+      const reply = await postWithDevice(environment, path, "bots", body, effectiveSignal);
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            for await (const chunk of reply.chunks()) {
+              controller.enqueue(chunk);
+            }
+            controller.close();
+          } catch (error) {
+            controller.error(error);
+          }
+        },
+        cancel() {
+          void reply.discard().catch(() => undefined);
+        },
+      });
+      return new Response(stream, {
+        status: reply.status,
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
+    },
+  };
 }

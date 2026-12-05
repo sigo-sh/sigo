@@ -25,7 +25,7 @@ Manifest records (`docs/design/manifest.json`):
 | --- | --- | --- | --- |
 | page=general / appearance / account, platform=desktop | desktop | implemented | 5 |
 | page=appearance / account, platform=web | web | implemented | 5 |
-| page=plan, platform=desktop / web | desktop | not-started | 0 |
+| page=plan, platform=desktop / web | desktop | implemented | 0 |
 
 State screenshots (run `pnpm design:render DeskSettingsNav` into `docs/design/export/DeskSettingsNav/`, 2×, not committed):
 
