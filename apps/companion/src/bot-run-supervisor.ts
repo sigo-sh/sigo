@@ -439,6 +439,7 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
         // Fall back to the delta fact if terminal.get fails transiently.
       }
     }
+    if (signal.aborted) return;
 
     const status = readTerminalStatus(fact);
     if (fact.state === "finished") {
@@ -461,6 +462,7 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
           { environmentId: options.environmentId, coreId, address },
           8,
         );
+        if (signal.aborted) return;
         promptText = tail
           .filter((line) => line.trim().length > 0)
           .slice(-3)
@@ -510,7 +512,11 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
     const prev = terminalQueues.get(key) ?? Promise.resolve();
     const next = prev
       .catch(() => undefined)
-      .then(() => processTerminalFactNow(coreId, address, raw, signal, forceRead));
+      .then(() => processTerminalFactNow(coreId, address, raw, signal, forceRead))
+      .catch((error: unknown) => {
+        if (signal.aborted) return;
+        throw error;
+      });
     terminalQueues.set(key, next);
     void next.finally(() => {
       if (terminalQueues.get(key) === next) {
@@ -565,6 +571,7 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
     } finally {
       clearInterval(timer);
       unsubscribe();
+      await Promise.allSettled(terminalQueues.values());
     }
   }
 
