@@ -30,6 +30,7 @@ import type {
   DeviceHandler,
   OwnerHandler,
 } from "./api-context.ts";
+import { maybeOpenOnboardingConnectorsCard } from "./connectors-api.ts";
 import { readJson, reject, send, writeResponse } from "./http-io.ts";
 
 const STREAM_HEADERS = {
@@ -191,6 +192,7 @@ async function handleCreate(
   if (!parsed.success) return reject(response, 400, "invalid_request");
   try {
     const created = await options.bots.createBot(parsed.data);
+    maybeOpenOnboardingConnectorsCard(options.bots, created.bot);
     return send(response, 200, created);
   } catch (error) {
     return handleBotError(response, error);

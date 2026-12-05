@@ -18,7 +18,7 @@ import {
   Smartphone,
   Terminal,
 } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "./lib/utils.ts";
 
@@ -40,6 +40,8 @@ export interface BotDecisionCardProps {
   readonly onStartReply?: (() => void) | undefined;
   /** Optional Live preview click handler (Stage 4 Delivery evidence). */
   readonly onOpenPreview?: (() => void) | undefined;
+  /** Optional rich interactive body for `setting` cards (Connect services, Automations, Repo binding). */
+  readonly settingContent?: ReactNode | undefined;
   readonly className?: string | undefined;
 }
 
@@ -115,6 +117,7 @@ export function BotDecisionCard({
   onReply,
   onStartReply,
   onOpenPreview,
+  settingContent,
   className,
 }: BotDecisionCardProps) {
   const [composeMode, setComposeMode] = useState<InlineComposeMode>(null);
@@ -486,7 +489,10 @@ export function BotDecisionCard({
 
       {/* Setting body (extensible seam for SIGO-376/377) */}
       {card.kind === "setting" && (
-        <p className="m-0 text-body whitespace-pre-wrap">{card.payload.prompt}</p>
+        <>
+          <p className="m-0 text-body whitespace-pre-wrap">{card.payload.prompt}</p>
+          {settingContent}
+        </>
       )}
 
       {/* Inline input for Reply / Decline with note / Try another approach / Request changes */}

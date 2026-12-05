@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Access } from "@sigo/access/server";
 import type { BotService } from "@sigo/bots/server";
+import type { ConnectorService } from "@sigo/connectors/server";
 import type { CompanionStatus } from "@sigo/environment/contract";
 import type { CoreChoice, CoreLog } from "@sigo/environment/server";
 import type { ModelAccessService } from "@sigo/model-access/server";
@@ -49,6 +50,8 @@ export interface ApiOptions extends WorkbenchOptions {
   bots: BotService;
   /** Authoritative Skills domain service (`SKILL.md`, Official skills, workspace discovery, taint lineage). */
   skills: SkillService;
+  /** External Connectors service (`conn_*` tables, envelope-encrypted credentials, per-Bot grants, frozen MCP manifests). */
+  connectors: ConnectorService;
   /** Environment-scoped model credentials, CLI detection, slots, and quota window service (`@sigo/model-access`). */
   modelAccess: ModelAccessService;
 }

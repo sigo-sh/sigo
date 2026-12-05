@@ -21,7 +21,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -132,6 +132,7 @@ export function BotHomePanel({
   onTogglePause,
   onUpdateAutonomy,
   onDelete,
+  connectedServicesSlot,
 }: {
   environmentId: string;
   bot: BotSummary;
@@ -147,6 +148,7 @@ export function BotHomePanel({
   onTogglePause: () => void;
   onUpdateAutonomy: (level: BotAutonomyLevel) => void;
   onDelete: () => void;
+  connectedServicesSlot?: ReactNode | undefined;
 }) {
   const [tab, setTab] = useState<HomeTab>(() => (tasks.length > 0 ? "tasks" : "materials"));
   const [doneExpanded, setDoneExpanded] = useState(false);
@@ -280,6 +282,8 @@ export function BotHomePanel({
       <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-auto px-4 pb-4">
         {settingsOpen ? (
           <div className="flex flex-col gap-4">
+            {connectedServicesSlot}
+
             <section aria-label="Autonomy level" className="flex flex-col gap-1.5">
               <h3 className="m-0 px-1 text-body font-bold text-fg">Delegated-answer level</h3>
               <div

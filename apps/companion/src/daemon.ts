@@ -22,6 +22,17 @@ import {
   createDefaultBotResponder,
   type BotService,
 } from "@sigo/bots/server";
+import {
+  CONNECTOR_MIGRATIONS,
+  CONNECTOR_TOOL_PACK_NAME,
+  createConnectorCapabilityGateRule,
+  createConnectorService,
+  createConnectorStore,
+  createConnectorToolPack,
+  createConnectorVault,
+  findFirstPartyConnectorTool,
+  loadOrCreateVaultMasterKey,
+} from "@sigo/connectors/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
@@ -81,6 +92,10 @@ import {
 import { AccountLinker } from "./account-link.ts";
 import { ownerAccess } from "./api-context.ts";
 import { createBotRunSupervisor } from "./bot-run-supervisor.ts";
+import {
+  createConnectorAwareBotResponder,
+  createConnectorGuardrailBridge,
+} from "./connectors-api.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
@@ -377,7 +392,12 @@ async function runCompanion(
   });
   // Bot runtime composition root (ADR-0030, ADR-0031): shared authoritative `bots.sqlite` + disposable `pi-engine.sqlite`.
   const botsSqlite = openNodeSqliteStore(join(stateDirectory, "bots.sqlite"), { privateDir: true });
-  runNamespaceMigrations(botsSqlite, [BOT_MIGRATIONS, SKILL_MIGRATIONS, MODEL_ACCESS_MIGRATIONS]);
+  runNamespaceMigrations(botsSqlite, [
+    BOT_MIGRATIONS,
+    SKILL_MIGRATIONS,
+    CONNECTOR_MIGRATIONS,
+    MODEL_ACCESS_MIGRATIONS,
+  ]);
   const botFiles = createBotFileStore(join(stateDirectory, "bots"));
   const botStore = createBotStore(botsSqlite, botFiles);
   const skillStore = createSkillStore(botsSqlite);
@@ -396,6 +416,21 @@ async function runCompanion(
   });
   let modelAccessRef: ModelAccessService | undefined;
   const providerRegistry = createBrainProviderRegistry();
+
+  const connectorGuardrailBridge = createConnectorGuardrailBridge({
+    getBots: () => botsRef,
+  });
+  const connectorVault = createConnectorVault(loadOrCreateVaultMasterKey(stateDirectory));
+  const connectorStore = createConnectorStore({
+    sqlite: botsSqlite,
+    vault: connectorVault,
+    environmentId,
+  });
+  const connectors = createConnectorService({
+    store: connectorStore,
+    defaultRelayOrigin: () => relayOrigin()?.origin,
+    onOpenGuardrailDecision: connectorGuardrailBridge.openGuardrailDecision,
+  });
 
   const modelAccess = createModelAccessService({
     sqlite: botsSqlite,
@@ -502,7 +537,46 @@ async function runCompanion(
       getTurnTaintLineage: (botId) => skillsBridge.getTurnTaintLineage(botId),
     }),
   );
+  botToolPacks.register(
+    createConnectorToolPack({
+      service: connectors,
+      onOpenConnectServicesCard: ({ botId, payload }) => {
+        const opened = botsRef?.openDecisionCard({
+          botId,
+          kind: "setting",
+          payload,
+        });
+        return opened ? { cardId: opened.card.id } : undefined;
+      },
+    }),
+  );
+  // CapabilityGate parks are routed once through `onGateDecisionParked` so connector and skill guardrails never open duplicate DecisionCards.
   const botCapabilityGate = createCapabilityGate([
+    createConnectorCapabilityGateRule({
+      resolveConnection(botId, toolName, args) {
+        const explicitConnId =
+          args !== null &&
+          typeof args === "object" &&
+          "connectionId" in args &&
+          typeof args.connectionId === "string"
+            ? args.connectionId
+            : undefined;
+        if (toolName === "mcp_call_tool") {
+          if (!explicitConnId) return undefined;
+          const connection = connectors.getConnection(explicitConnId);
+          if (!connection) return undefined;
+          return { connection, grant: connectorStore.getGrant(botId, connection.id) };
+        }
+        const found = findFirstPartyConnectorTool(toolName);
+        if (!found) return undefined;
+        if (explicitConnId) {
+          const connection = connectors.getConnection(explicitConnId);
+          if (!connection) return undefined;
+          return { connection, grant: connectorStore.getGrant(botId, connection.id) };
+        }
+        return connectors.findBotConnectionForConnector(botId, found.manifest.id);
+      },
+    }),
     blockTaintedWritesRule(),
     requireGuardrailForExternalSendRule(),
   ]);
@@ -510,7 +584,7 @@ async function runCompanion(
     options.botBrainProvider ??
     createFauxBrainProvider({
       tokensPerSecond: 160,
-      defaultResponder: createDefaultBotResponder(),
+      defaultResponder: createConnectorAwareBotResponder(createDefaultBotResponder()),
     });
   providerRegistry.registerFauxProvider(botProvider);
   providerRegistry.registerCliSubscriptionProviders({
@@ -562,7 +636,54 @@ async function runCompanion(
     toolIdempotency: botStore.toolIdempotency,
     compactionMirror: botStore.compactionMirror,
     recoverySeed: botStore.recoverySeed,
-    onGateDecisionParked: (info) => skillsBridge.onGateDecisionParked(info),
+    onGateDecisionParked: async (info) => {
+      if (
+        info.kind === "guardrail" &&
+        typeof info.payload["ruleId"] === "string" &&
+        typeof info.payload["ruleLabel"] === "string" &&
+        typeof info.payload["actionCommand"] === "string" &&
+        typeof info.payload["detail"] === "string"
+      ) {
+        botsRef?.openDecisionCard({
+          botId: info.botId,
+          kind: "guardrail",
+          intentKey: info.signalKey,
+          payload: {
+            title: `Approve ${info.toolName}`,
+            ruleId: info.payload["ruleId"],
+            ruleLabel: info.payload["ruleLabel"],
+            actionCommand: info.payload["actionCommand"],
+            detail: info.payload["detail"],
+            signalKey: info.signalKey,
+            toolName: info.toolName,
+          },
+          ...(info.expiresAt !== undefined && { expiresAt: info.expiresAt }),
+        });
+        return;
+      }
+      if (info.kind === "guardrail" && info.payload["effect"] === "external_send") {
+        botsRef?.openDecisionCard({
+          botId: info.botId,
+          kind: "guardrail",
+          intentKey: info.signalKey,
+          payload: {
+            title: `Approve ${info.toolName}`,
+            ruleId: "external_send",
+            ruleLabel: "External send requires human approval",
+            actionCommand: `${info.toolName} ${JSON.stringify(info.payload["args"] ?? {})}`.slice(
+              0,
+              400,
+            ),
+            detail: "External actions always require explicit human approval.",
+            signalKey: info.signalKey,
+            toolName: info.toolName,
+          },
+          ...(info.expiresAt !== undefined && { expiresAt: info.expiresAt }),
+        });
+        return;
+      }
+      await skillsBridge.onGateDecisionParked(info);
+    },
     onTurnTainted: (botId) => botsRef?.markTurnTainted(botId),
   });
   botBrainEngineRef = botBrainEngine;
@@ -573,7 +694,7 @@ async function runCompanion(
     files: botFiles,
     engine: botBrainEngine,
     model: botProvider.modelRef,
-    toolPackNames: [BOT_CORE_TOOL_PACK_NAME, SKILLS_TOOL_PACK_NAME],
+    toolPackNames: [BOT_CORE_TOOL_PACK_NAME, SKILLS_TOOL_PACK_NAME, CONNECTOR_TOOL_PACK_NAME],
     runPort: botRunSupervisor,
     getPromptSections: (bot) => skillsBridge.getPromptSections(bot),
     onBotCreated: (bot) => skillsBridge.onBotCreated(bot),
@@ -582,6 +703,7 @@ async function runCompanion(
     preprocessUserMessage: (msg) => skillsBridge.preprocessUserMessage(msg),
   });
   botsRef = bots;
+  const unsubConnectorGuardrails = connectorGuardrailBridge.attachBotEvents(bots, botBrainEngine);
   // Inbox list, Inbox stream, and push notifications all read from the marked projection.
   const inbox = marks.marked(agents);
   // Inbox list and Inbox stream also include handoff entries; push notifications ignore handoff.
@@ -743,6 +865,7 @@ async function runCompanion(
         issueTicket,
         bots,
         skills,
+        connectors,
         modelAccess,
       }),
       response,
@@ -783,6 +906,7 @@ async function runCompanion(
   const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // In-flight API calls may still inspect Access sessions after the socket closes.
     await Promise.allSettled([...pendingApi, notifying, marking, projecting, supervisingBotRuns]);
+    unsubConnectorGuardrails();
     await bots.close();
     modelAccess.close();
     await botBrainEngine.close();

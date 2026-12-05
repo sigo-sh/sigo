@@ -446,8 +446,8 @@ describe("Companion model-access API, CLI brain provider, and Waiting: quota int
           taskA.waitingReason === "quota" &&
           taskB?.status === "waiting" &&
           taskB.waitingReason === "quota" &&
-          detailA.decisionCards.length === 0 &&
-          detailB.decisionCards.length === 0
+          detailA.decisionCards.filter((card) => card.kind !== "setting").length === 0 &&
+          detailB.decisionCards.filter((card) => card.kind !== "setting").length === 0
         );
       })
       .toBe(true);

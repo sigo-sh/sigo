@@ -17,6 +17,7 @@
     "@sigo/access": "workspace:*",
     "@sigo/accounts": "workspace:*",
     "@sigo/bots": "workspace:*",
+    "@sigo/connectors": "workspace:*",
     "@sigo/design-tokens": "workspace:*",
     "@sigo/environment": "workspace:*",
     "@sigo/keymap": "workspace:*",

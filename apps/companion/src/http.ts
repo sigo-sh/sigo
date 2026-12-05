@@ -12,6 +12,7 @@ import {
   type OwnerCaller,
 } from "./api-context.ts";
 import { BOT_ROUTES } from "./bots-api.ts";
+import { CONNECTOR_ROUTES } from "./connectors-api.ts";
 import { DEVICE_ROUTES, deviceAccess } from "./device-api.ts";
 import { readJson, reject, send, workbenchRequest, writeResponse } from "./http-io.ts";
 import { INBOX_ROUTES } from "./inbox-api.ts";
@@ -33,6 +34,7 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...INBOX_ROUTES,
   ...BOT_ROUTES,
   ...SKILL_ROUTES,
+  ...CONNECTOR_ROUTES,
   ...MODEL_ACCESS_ROUTES,
 };
 

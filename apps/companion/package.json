@@ -23,6 +23,7 @@
     "@sigo/accounts": "workspace:*",
     "@sigo/bot-tooling": "workspace:*",
     "@sigo/bots": "workspace:*",
+    "@sigo/connectors": "workspace:*",
     "@sigo/environment": "workspace:*",
     "@sigo/layout": "workspace:*",
     "@sigo/model-access": "workspace:*",
@@ -36,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@sigo/cloud-environments": "workspace:*",
     "@sigo/hc-rpc": "workspace:*",
     "@sigo/typescript-config": "workspace:*"
   }
