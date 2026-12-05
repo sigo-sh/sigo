@@ -260,10 +260,10 @@ body{margin:0}
   </sc-if>
 
   <!-- Main area: no border; content sits directly on the canvas; pane card spacing still follows decision 0022 -->
-  <main style="flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 0 8px 0 12px; box-sizing: border-box">
+  <main style="flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 0 8px 8px 12px; box-sizing: border-box">
     <div style="flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column">
     <div style="{{workStyle}}">
-    <!-- Top bar: tabs left-aligned in a fill-regular track; the selected tab is a flat fill-segment-on thumb with no shadow (segment thumbs never cast shadows), unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and ‘Observing’ moves to the bottom bar (decision 0055 · top bar revision) -->
+    <!-- Top bar: tabs left-aligned in a fill-regular track; the selected tab is a flat fill-segment-on thumb with no shadow (segment thumbs never cast shadows), unselected tabs keep text only; the Space name appears only when the sidebar is collapsed, and conditional observer presence sits on the right (decisions 0055, 0063) -->
     <header style="height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 2px 0 0">
       <sc-if value="{{sidebarCollapsed}}" hint-placeholder-val="{{ false }}">
         <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
@@ -293,6 +293,12 @@ body{margin:0}
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
       </button>
       <span style="flex: 1"></span>
+      <sc-if value="{{hasViewer}}" hint-placeholder-val="{{ true }}">
+      <span style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fg-subtle)">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
+        {{viewer}}
+      </span>
+      </sc-if>
     </header>
 
     <div style="{{gridStyle}}">
@@ -340,20 +346,6 @@ body{margin:0}
       </div>
     </sc-if>
     </div>
-
-    <footer style="height: 30px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 6px 0 4px; font-size: 11px; color: var(--fg-subtle)">
-      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: var(--radius-capsule); background: var(--status-done)"></span>{{onlineText}}</span>
-      <sc-if value="{{hasViewer}}" hint-placeholder-val="{{ true }}">
-      <span style="display: flex; align-items: center; gap: 5px">
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
-        {{viewer}}
-      </span>
-      </sc-if>
-      <span>sigo-13 · feat/sigo-13-component-library</span>
-      <span style="flex: 1"></span>
-      <span>⌘J Next needs you</span>
-      <span>⌘K Commands</span>
-    </footer>
   </main>
 </div>
 </x-dc>
@@ -556,8 +548,6 @@ class Component extends DCLogic {
       ...m, offline: true, offlineFor, dotStyle: ring,
       spaces: m.spaces.map((s) => ({ ...s, tileStyle: offTile, rowStyle: s.rowStyle + ' color: var(--fg-subtle);' }))
     });
-    const offCount = machines.filter((m) => m.offline).length;
-    const onlineText = (machines.length - offCount) + ' computers online' + (offCount ? ' · ' + offCount + ' unreachable' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
       // Tabs sit in a fill-regular capsule track (segmented-control pattern, decision 0039). Selected: flat fill-segment-on thumb, no shadow; contrast with the track alone marks it (white on gray in light, raised gray in dark); primary color bold. Unselected: transparent, secondary color regular weight.
@@ -640,13 +630,13 @@ class Component extends DCLogic {
       onView: (v) => this.setState({ views: { ...views, [p.id]: v } })
     }));
     return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'options',
-      groups, machines, tabs, panes, onlineText,
+      groups, machines, tabs, panes,
       rowMenu: rowMenu,
       hasToast: !!this.props.toast, toast: this.props.toast ?? { text: '', detail: '', action: '', kbd: '' },
       hasToastDetail: !!(this.props.toast && this.props.toast.detail), hasToastAction: !!(this.props.toast && this.props.toast.action),
       // Pane grid: default workbench is 2 columns × 2 rows; grid = { cols, rows, gap } overrides (the overview board uses 3 columns). Above 4 panes, the gap is clamped to 4 (decision 0022)
       gridStyle: 'flex: 1; min-height: 0; display: grid; grid-template-columns: ' + ((this.props.grid && this.props.grid.cols) || 'minmax(0, 1.4fr) minmax(0, 1fr)') + '; grid-template-rows: ' + ((this.props.grid && this.props.grid.rows) || 'minmax(0, 1fr) minmax(0, 1fr)') + '; gap: ' + (panes.length > 4 ? 4 : 6) + 'px; padding: 0;',
-      // Can’t reach core: tab bar and panes are dimmed, desaturated and reject pointer input; sidebar and bottom bar are not dimmed (README · DeskStateCoreLost)
+      // Can’t reach core: tab bar and panes are dimmed, desaturated and reject pointer input; sidebar is not dimmed (README · DeskStateCoreLost)
       workStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column;' + ((this.props.dimMain ?? false) ? ' opacity: .45; filter: saturate(0); pointer-events: none;' : ''),
       hasWorkNotice: !!this.props.workNotice,
       workNotice: this.props.workNotice ?? { title: '', detail: '', countdown: '', note: '', primary: '', secondary: '', link: '' },

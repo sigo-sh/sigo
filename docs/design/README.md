@@ -367,7 +367,7 @@ Deviations are recorded in one place only, in the manifest, and each carries a t
 
 ### Desktop · Can't reach core (DeskStateCoreLost)
 
-- The banner sits over the top of the pane area; the tab bar and panes below are dimmed and desaturated (45%) and do not accept pointer input; sidebar and bottom bar are not dimmed (the board sidebar is 50% and reads 'Reconnecting'). Reason: Keeps the account and settings entries (SIGO-108 · Desktop)
+- The banner sits over the top of the pane area; the tab bar and panes below are dimmed and desaturated (45%) and do not accept pointer input; sidebar is not dimmed (the board sidebar is 50% and reads 'Reconnecting'). Reason: Keeps the account and settings entries (SIGO-108 · Desktop)
 - The countdown occupies its own line: 'Retried N times, next in N seconds'; before the first retry it writes 'Reconnecting in N seconds'; while re-reading it writes 'Reconnecting…'. Reason: Exponential backoff 1 → 2 → 4 → 8 → 16 → 30 seconds, capped, so the user knows when it will try again (SIGO-108 · Desktop)
 - When the source is a local scan and the socket file is gone, it writes 'herdr-core not found locally' and the start command, without writing the socket path. Reason: In this case core stopped normally; offers the next step the user can take (SIGO-108 · Desktop)
 - 'View connection log' opens an in-app dialog listing connected, failed-to-connect and core-switch records since this launch. Reason: In memory only, not persisted to disk (SIGO-108 · Desktop)

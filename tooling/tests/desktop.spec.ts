@@ -112,19 +112,25 @@ test("desktop discovers local core offline, edits layout and terminal, and resto
         "onAccountChange",
       ].sort(),
     });
-    // MainCards board four regions: full-height sidebar | 44px tab bar / pane area / 28px status bar.
+    // DeskShell three regions (decision 0063): full-height sidebar | 52px tab bar / pane area filling to the window bottom.
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     const box = async (locator: ReturnType<typeof page.locator>) => {
       const found = await locator.boundingBox();
-      if (!found) throw new Error("区域不可见。");
+      if (!found) throw new Error("Region is not visible.");
       return found;
     };
     const sidebarBox = await box(page.getByRole("complementary", { name: "Sidebar" }));
     const tabsBox = await box(page.getByRole("region", { name: "Tab bar" }));
-    const statusBox = await box(page.getByRole("contentinfo", { name: "Status bar" }));
+    const initialPanesBox = await box(page.locator(".workbench-panes").first());
     expect(sidebarBox).toMatchObject({ x: 0, y: 0, width: 264, height: viewport.height });
-    expect(tabsBox).toMatchObject({ x: 264, y: 0, height: 44, width: viewport.width - 264 });
-    expect(statusBox).toMatchObject({ x: 264, height: 28, y: viewport.height - 28 });
+    expect(tabsBox).toMatchObject({ x: 264, y: 0, height: 52, width: viewport.width - 264 });
+    expect(initialPanesBox).toMatchObject({
+      x: 264,
+      y: 52,
+      width: viewport.width - 264,
+      height: viewport.height - 52,
+    });
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
     if (process.platform === "darwin") {
       // hiddenInset: sidebar top row and blank area of tab bar are window drag regions; controls in the tab bar are not.
       expect(await page.evaluate(() => document.documentElement.dataset.titlebar)).toBe("inset");

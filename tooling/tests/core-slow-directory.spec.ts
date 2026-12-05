@@ -102,12 +102,13 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
       await page.locator('[data-slot="directory-freshness"]', { hasText: "待同步" }).count(),
     ).toBe(0);
 
-    // After waiting past the 3s single directory RPC timeout, the UI shows "Syncing" with no global core-unreachable banner and undimmed panes.
+    // After waiting past the 3s single directory RPC timeout, the UI shows "Syncing" in the sidebar and "Directory syncing" in the tab bar with no global core-unreachable banner and undimmed panes.
     const freshness = page.locator('[data-slot="directory-freshness"]');
+    const tabFreshness = page
+      .getByRole("region", { name: "Tab bar" })
+      .locator('[data-slot="status-directory-freshness"]');
     await expect(freshness).toContainText("Syncing", { timeout: 15_000 });
-    await expect(page.locator('[data-slot="status-directory-freshness"]')).toContainText(
-      "Directory syncing",
-    );
+    await expect(tabFreshness).toContainText("Directory syncing");
     await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "慢目录测试" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "主标签" })).toBeVisible();
@@ -137,7 +138,7 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     held.release();
     expect((await owner("/api/terminals", { refresh: true })).status).toBe(200);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.locator('[data-slot="status-directory-freshness"]')).toHaveCount(0);
+    await expect(tabFreshness).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Can't reach local core" })).toHaveCount(0);
   } finally {
     await cleanUp(

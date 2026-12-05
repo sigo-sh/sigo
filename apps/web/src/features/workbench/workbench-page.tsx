@@ -72,7 +72,7 @@ import { CollapsedTabLeading, useSidebarCollapsed } from "./workbench-chrome.tsx
 import { WorkbenchContext, computerWorkbench, useWorkbench } from "./workbench-context.ts";
 import { workbenchLink, workbenchSearchSchema, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
-import { WorkbenchStatusBar } from "./workbench-status.tsx";
+import { WorkbenchTabStatus } from "./workbench-status.tsx";
 import { Workspace, WorkbenchLayer } from "./workspace-layout.tsx";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
@@ -827,7 +827,7 @@ function ComputerMain({
       !!reference &&
       all.findIndex((other) => !!other && pageKey(other) === pageKey(reference)) === index,
   );
-  // Four Main board regions: Sidebar | Tab bar / Pane stage / Status bar, aligned to track F (sidebar) and track G (tab bar, pane stage, status bar).
+  // Three DeskShell regions: Sidebar | Tab bar / Pane stage (decision 0063: no bottom status bar).
   // Directory pages get tab bar and pane stage from Workspace (active tab and focused pane live there); terminal pages show a single terminal.
   if (!hasSidebar) return content;
   return (
@@ -879,6 +879,12 @@ function ComputerMain({
               <section className="workbench-tabs" aria-label="Tab bar">
                 {shown && leading}
                 <div className="workbench-tabs-fill" />
+                <WorkbenchTabStatus
+                  directory={directory}
+                  viewers={
+                    shown ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []
+                  }
+                />
               </section>
               <div className="workbench-panes">
                 {shown && banners}
@@ -888,10 +894,6 @@ function ComputerMain({
                 </main>
                 {shown && footer}
               </div>
-              <WorkbenchStatusBar
-                directory={directory}
-                viewers={shown ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []}
-              />
               {/* Standalone terminal pages have no pane stage: Cmd+T and Cmd+K "New terminal" open the new-terminal dialog from here. */}
               {shown && <StandaloneNewTerminal directory={directory} reference={reference} />}
             </WorkbenchLayer>
@@ -902,12 +904,12 @@ function ComputerMain({
           <section className="workbench-tabs" aria-label="Tab bar">
             {leading}
             <div className="workbench-tabs-fill" />
+            <WorkbenchTabStatus
+              directory={result?.kind === "directory" ? result.directory : undefined}
+              viewers={current ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []}
+            />
           </section>
           <div className="workbench-panes">{notices}</div>
-          <WorkbenchStatusBar
-            directory={directory}
-            viewers={current ? viewerNames([pageViewers], localEnvironmentId !== undefined) : []}
-          />
         </>
       )}
     </CoreLinkContext>

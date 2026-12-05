@@ -1350,7 +1350,7 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "The banner sits over the top of the pane area; the tab bar and panes below are dimmed and desaturated (45%) and do not accept pointer input; sidebar and bottom bar are not dimmed (the board sidebar is 50% and reads 'Reconnecting')",
+          "what": "The banner sits over the top of the pane area; the tab bar and panes below are dimmed and desaturated (45%) and do not accept pointer input; sidebar is not dimmed (the board sidebar is 50% and reads 'Reconnecting')",
           "why": "Keeps the account and settings entries",
           "ticket": "SIGO-108"
         },

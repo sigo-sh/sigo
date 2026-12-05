@@ -3,7 +3,7 @@
 # Component · DeskShell desktop shell (DeskShell)
 
 - Source: [DeskShell.dc.html](../DeskShell.dc.html)
-- Source hash: `sha256:54eb6fec295b7a54`
+- Source hash: `sha256:b5ed223e33d04df7`
 - Page title: Component · Desktop shell
 - Group: Shared components
 - Preview size: 1440 × 900
@@ -275,6 +275,9 @@ Only semantic elements, control flow (if / each) and component references are ke
         - button role=“tab” aria-selected=“{{t.selected}}” type=“button” “{{t.name}}”
     - button aria-label=“New tab” type=“button” title=“New tab ⌘T”
       - svg
+    - if `{{hasViewer}}`
+      - svg
+      - “{{viewer}}”
   - each `{{panes}}` as `p`
     - component **PaneCard**
   - if `{{hasWorkNotice}}`
@@ -298,14 +301,6 @@ Only semantic elements, control flow (if / each) and component references are ke
           - kbd “{{toast.kbd}}”
       - button aria-label=“Dismiss notice” type=“button”
         - svg
-  - footer
-    - “{{onlineText}}”
-    - if `{{hasViewer}}`
-      - svg
-      - “{{viewer}}”
-    - “sigo-13 · feat/sigo-13-component-library”
-    - “⌘J Next needs you”
-    - “⌘K Commands”
 
 ## Copy
 
@@ -346,9 +341,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “New tab”
 - “New tab ⌘T”
 - “Dismiss notice”
-- “sigo-13 · feat/sigo-13-component-library”
-- “⌘J Next needs you”
-- “⌘K Commands”
 
 ### Script (default data and state-switched copy)
 
@@ -405,7 +397,6 @@ Only semantic elements, control flow (if / each) and component references are ke
 - “E”
 - “B”
 - “S”
-- “computers online”
 - “Desktop white-screen check”
 - “SIGO-22 merged into the integration branch”
 - “Standards and Spec reviews running in parallel.”

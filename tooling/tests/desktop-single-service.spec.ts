@@ -124,12 +124,10 @@ test("desktop and local browser share one Companion for control arbitration and 
     // Seed Web exit-key calibration per SIGO-228 first; otherwise terminal input ignores keystrokes.
     await seedTerminalKeyboardCalibration(page, new URL(localUrl.href).origin);
     await page.goto(localUrl.href);
-    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toContainText(
-      "1 computer online",
-      {
-        timeout: 20_000,
-      },
-    );
+    await expect(page.getByRole("region", { name: "Tab bar" })).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.locator('[data-slot="computer-spaces"] [data-slot="status-dot"][title="Online"]'),
+    ).toBeVisible({ timeout: 20_000 });
 
     // Single writer for Inbox marks: marking read in browser is reflected as read when desktop queries via protocol.
     await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(false);

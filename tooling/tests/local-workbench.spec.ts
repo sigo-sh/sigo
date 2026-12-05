@@ -62,9 +62,11 @@ async function expectWorkbench(page: Page) {
   await expect(sidebar).toBeVisible({ timeout: 20_000 });
   await expect(sidebar.getByRole("button", { name: "Inbox" })).toBeVisible();
   await expect(sidebar.getByRole("button", { name: "Spaces" })).toBeVisible();
-  await expect(page.getByRole("contentinfo", { name: "Status bar" })).toContainText(
-    "1 computer online",
-  );
+  await expect(page.getByRole("region", { name: "Tab bar" })).toBeVisible();
+  await expect(
+    sidebar.locator('[data-slot="computer-spaces"] [data-slot="status-dot"][title="Online"]'),
+  ).toBeVisible();
+  await expect(page.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
 }
 
 /** Page reads the Terminal directory via same-origin `/api` as the local owner (cookie sent by browser) and finds probe t7's path. */

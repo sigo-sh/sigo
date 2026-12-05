@@ -425,17 +425,16 @@
   }
 }
 
-/* DeskShell board has four regions: sidebar (264px, full height) | tab bar 52px / pane area / status bar 30px. On narrow viewports the sidebar stacks on top.
-   The shell sits directly on the ground; sidebar, tab bar, and status bar draw no background or dividers; only panes are cards (decisions 0021, 0055, 0058).
+/* DeskShell board has three regions: sidebar (264px, full height) | tab bar 52px / pane area (decision 0063: no bottom status bar). On narrow viewports the sidebar stacks on top.
+   The shell sits directly on the ground; sidebar and tab bar draw no background or dividers; only panes are cards (decisions 0021, 0055, 0058).
    DeskShell sidebar track transition (ADR-0010 Addendum): expanding uses moderate (250ms), collapsing uses faster base (200ms). */
 .workbench-shell {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
-  grid-template-rows: 52px minmax(0, 1fr) 30px;
+  grid-template-rows: 52px minmax(0, 1fr);
   grid-template-areas:
     "sidebar tabs"
-    "sidebar panes"
-    "sidebar status";
+    "sidebar panes";
   height: 100dvh;
   background: var(--surface-ground);
   transition: grid-template-columns var(--duration-moderate) var(--ease-emphasized);
@@ -446,9 +445,9 @@
 .workbench-shell > .window-scene-slot {
   display: grid;
   grid-column: panes-start / panes-end;
-  grid-row: tabs-start / status-end;
+  grid-row: tabs-start / panes-end;
   grid-template-rows: subgrid;
-  grid-template-areas: "tabs" "panes" "status";
+  grid-template-areas: "tabs" "panes";
   min-height: 0;
   min-width: 0;
 }
@@ -459,7 +458,7 @@
   grid-column: 1 / -1;
   grid-row: 1 / -1;
   grid-template-rows: subgrid;
-  grid-template-areas: "tabs" "panes" "status";
+  grid-template-areas: "tabs" "panes";
   min-height: 0;
   min-width: 0;
 }
@@ -596,7 +595,7 @@
   overflow: auto;
 }
 /* DeskStateCoreLost: when the local core disconnects, a banner sits at the top of the pane area and a caption row at the bottom, while the last frame in between is dimmed, desaturated, and ignores pointer events.
-   The tab bar is dimmed the same way (except the expand button when the sidebar is collapsed); sidebar and status bar remain usable. */
+   The tab bar is dimmed the same way (except the expand button when the sidebar is collapsed); sidebar remains usable. */
 .core-lost-footer {
   order: 1;
   margin-top: auto;
@@ -613,27 +612,14 @@
     user-select: none;
   }
 }
-.workbench-status {
-  grid-area: status;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 14px 0 16px;
-  font-size: 11px;
-  color: var(--fg-subtle);
-  white-space: nowrap;
-  overflow: hidden;
-}
 @media (max-width: 720px) {
   .workbench-shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 52px minmax(0, 1fr) 30px;
+    grid-template-rows: auto 52px minmax(0, 1fr);
     grid-template-areas:
       "sidebar"
       "tabs"
-      "panes"
-      "status";
+      "panes";
     transition: none;
   }
   .workbench-sidebar {
@@ -655,11 +641,10 @@
   }
   .workbench-shell[data-sidebar="collapsed"] {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 52px minmax(0, 1fr) 30px;
+    grid-template-rows: 52px minmax(0, 1fr);
     grid-template-areas:
       "tabs"
-      "panes"
-      "status";
+      "panes";
   }
   .workbench-shell[data-sidebar="collapsed"] .workbench-sidebar {
     display: none;

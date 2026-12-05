@@ -74,7 +74,7 @@ import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { useCanvasStage } from "./use-canvas-stage.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { awaitRemoteTab, useRemoteSpaceMounts } from "./use-remote-mounts.ts";
-import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
+import { viewerNames } from "./viewer-presence.ts";
 import {
   focusWhenReady,
   WindowSceneRole,
@@ -83,7 +83,7 @@ import {
 } from "./window-scene.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import type { PresentResult } from "./workbench-selection.ts";
-import { WorkbenchStatusBar } from "./workbench-status.tsx";
+import { WorkbenchTabStatus } from "./workbench-status.tsx";
 import { useWorkspaceAdjustment } from "./workspace-adjustment.tsx";
 import { visiblePanel, WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
 import { useWorkspacePosition, workspacePosition } from "./workspace-position.ts";
@@ -135,10 +135,9 @@ export function Workspace({
     return (
       <WorkspaceFrame
         tabs={null}
-        tools={null}
         leading={leading}
+        trailing={<WorkbenchTabStatus directory={directory} />}
         notices={notices}
-        status={<WorkbenchStatusBar directory={directory} />}
       >
         <p className="workspace-empty">No core on this computer yet.</p>
       </WorkspaceFrame>
@@ -178,24 +177,21 @@ export function WorkbenchLayer({ hidden, children }: { hidden: boolean; children
   );
 }
 
-/** Three sections -- Tab bar, Pane area, and status bar -- placed in the workbench shell grid areas. */
+/** Two main-area sections -- Tab bar and Pane area -- placed in the workbench shell grid areas. */
 function WorkspaceFrame({
   panes,
   tabs,
-  tools,
   leading,
+  trailing,
   notices,
-  status,
   children,
 }: {
   panes?: RefObject<HTMLDivElement | null>;
   tabs: ReactNode;
-  /** Buttons on the right side of the Tab bar acting on the focused Pane (split). */
-  tools: ReactNode;
   leading: ReactNode;
+  /** On-demand conditional indicators at the right end of the Tab bar (decision 0063). */
+  trailing: ReactNode;
   notices: ReactNode;
-  /** Bottom status bar: the focused terminal's branch is only known at this layer. */
-  status: ReactNode;
   children: ReactNode;
 }) {
   const { host } = useWorkbench();
@@ -204,13 +200,13 @@ function WorkspaceFrame({
       <section className="workbench-tabs" aria-label="Tab bar">
         {leading}
         {tabs}
-        {tools}
+        <div className="workbench-tabs-fill" />
+        {trailing}
       </section>
       <div className="workbench-panes" ref={panes} data-web={!host || undefined}>
         {notices}
         {children}
       </div>
-      {status}
     </>
   );
 }
@@ -1069,23 +1065,16 @@ function CoreWorkspace({
       onNewTerminal={openNewTab}
     />
   );
-  // Top bar right side stays empty (decision 0055 revision): observer presence lives in the bottom status bar and split actions live in the pane menu and shortcuts.
-  const tools = null;
-
   const focusedAddress = focusedNode?.content?.terminal;
   const focusedCwd = focusedAddress
     ? core.terminals.find(({ address }) => address === focusedAddress)?.cwd
     : undefined;
-  // Status bar "worktree · branch": reported terminals use foreground cwd from Inbox (tracks cd); regular terminals fall back to directory cwd.
   const focusedReported = focusedAddress
     ? paneEntry(inbox?.entries ?? [], {
         environmentId,
         coreId: core.coreId,
         address: focusedAddress,
       })
-    : undefined;
-  const branch = space
-    ? focusedBranchLabel(layout.data?.repositories?.[space.id], focusedReported?.cwd ?? focusedCwd)
     : undefined;
 
   // Register focus on the displayed Pane before paint so Inbox and Space update on the same frame.
@@ -1149,10 +1138,9 @@ function CoreWorkspace({
     <WorkspaceFrame
       panes={panes}
       tabs={tabBar}
-      tools={tools}
       leading={leading}
+      trailing={<WorkbenchTabStatus directory={directory} viewers={viewers} />}
       notices={notices}
-      status={<WorkbenchStatusBar directory={directory} viewers={viewers} branch={branch} />}
     >
       {adjustment.dialog}
       {space && tab && spaceTarget && focused && (

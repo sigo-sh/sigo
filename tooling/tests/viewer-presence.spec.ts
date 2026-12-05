@@ -19,7 +19,6 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { openDeviceRecords } from "./records-channel.ts";
-import { webKeyboardExpectationsFor } from "./web-keyboard-expectations.ts";
 
 // G7 (SIGO-115): Viewer presence. Environment (Companion) aggregates "terminal address -> who is observing"
 // from visible mounts on the data channel and delivers it with control records, where each mount sees observers
@@ -194,18 +193,10 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator('[data-slot="pane-grid"]').first()).toBeVisible({ timeout: 20_000 });
     const tabs = page.getByRole("region", { name: "Tab bar" });
-    await expect(tabs.locator('[data-slot="viewer-presence"]')).toHaveCount(0);
-    // Status bar: shows "1 computer online", inline observer presence (decision 0055 revision), and the Cmd+J hint. Command palette hint only lists active bindings (SIGO-241):
-    // in the browser Cmd+K is reserved for the browser (isWebHostKey), so command palette has no keybinding and opens only via sidebar "Jump to terminal or Space", not "Commands".
-    const status = page.getByRole("contentinfo", { name: "Status bar" });
-    const chip = status.locator('[data-slot="viewer-presence"]');
+    const chip = tabs.locator('[data-slot="viewer-presence"]');
     await expect(chip).toHaveCount(0);
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
-    // The hint follows the platform keymap: PC Web has no next-attention chord, so the hint is absent there.
-    const nextHint = (await webKeyboardExpectationsFor(page)).hint("next-attention");
-    if (nextHint) await expect(status).toContainText(`${nextHint} Next needs you`);
-    else await expect(status).not.toContainText("Next needs you");
-    await expect(status).not.toContainText("Commands");
+    // Decision 0063: no permanent bottom status bar; observer presence sits on demand at the right end of the tab bar.
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
 
     const a = await observe(
       linked.target,

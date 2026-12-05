@@ -1,52 +1,50 @@
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { Eye } from "lucide-react";
 
-import { StatusDot } from "../../ui/index.ts";
 import { devInstance } from "../environment/dev-instance.ts";
-import { useComputers } from "./computers.ts";
-import { useCoreLink } from "./core-link.ts";
 import { isDirectoryStale } from "./directory-freshness.ts";
-import { useShortcutHint } from "./shortcuts.ts";
-import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
-import { useWorkbench } from "./workbench-context.ts";
+import { viewersLabel } from "./viewer-presence.ts";
 
-// G7 (SIGO-115, DeskShell decision 0055 revision): bottom status bar with online computers, observer presence, focused branch, and shortcut hints.
+// Decision 0063: on-demand conditional indicators placed at the right end of the top tab bar (no permanent bottom status bar).
 
-/**
- * Status bar shows "N computers online", observer presence ("iPhone is observing"), the focused terminal's "worktree · branch", and Cmd+J / Cmd+K hints (DeskShell board).
- * Online count uses the same computer list as the sidebar: excludes local core loss or a disconnected main computer.
- * `pnpm dev` prepends a dev instance badge before the shortcut hints (SIGO-161, dev-only outside the board).
- */
 const EMPTY_VIEWERS: readonly string[] = [];
 
-export function WorkbenchStatusBar({
+/**
+ * Trailing conditional status indicators for the top tab bar:
+ * - Observer presence ("iPhone is observing") when another device is viewing a terminal in the active tab or standalone view.
+ * - "Directory syncing" when the main-area computer's directory is stale/syncing (covers collapsed sidebar too).
+ * - Local dev worktree badge (`Dev · <name>`) during `pnpm dev` (absent in production).
+ * Renders nothing when none of these indicators are active.
+ */
+export function WorkbenchTabStatus({
   directory,
   viewers = EMPTY_VIEWERS,
-  branch,
 }: {
-  /** Directory of the main-area computer; undefined when unreadable (sidebar still lists other computers). */
+  /** Directory of the main-area computer; undefined when unreadable. */
   directory: TerminalDirectory | undefined;
   /** Other devices observing terminals in the active tab or standalone terminal view. */
   viewers?: readonly string[];
-  /** Worktree and branch of the focused terminal; omitted when no terminal is focused or outside a repository. */
-  branch?: string | undefined;
 }) {
-  const { computers } = useComputers(directory);
-  const coreLink = useCoreLink();
-  const desktop = useWorkbench().host;
-  const nextHint = useShortcutHint("next-attention", desktop);
-  const paletteHint = useShortcutHint("command-palette", desktop);
-  const online = computers.filter(
-    ({ status, current }) => status === "online" && !(current && coreLink.lost),
-  ).length;
+  const viewerText = viewersLabel(viewers);
+  const stale = isDirectoryStale(directory);
+  if (!viewerText && !stale && !devInstance) return null;
+
   return (
-    <footer className="workbench-status" aria-label="Status bar">
-      <span data-slot="status-online" className="flex items-center gap-1.5">
-        <StatusDot status={online ? "done" : "idle"} variant="dot" />
-        {onlineLabel(online)}
-      </span>
-      <ViewerPresence names={viewers} />
-      {isDirectoryStale(directory) && (
+    <div
+      data-slot="workbench-tab-status"
+      className="flex min-w-0 flex-none items-center gap-3 pr-1 text-caption whitespace-nowrap text-fg-subtle"
+    >
+      {viewerText && (
+        <span
+          data-slot="viewer-presence"
+          title={viewers.join(", ")}
+          className="flex min-w-0 flex-none items-center gap-1.25 text-fg-subtle"
+        >
+          <Eye aria-hidden="true" className="size-3 flex-none" />
+          <span className="truncate">{viewerText}</span>
+        </span>
+      )}
+      {stale && (
         <span
           role="status"
           data-slot="status-directory-freshness"
@@ -56,12 +54,6 @@ export function WorkbenchStatusBar({
           Directory syncing
         </span>
       )}
-      {branch && (
-        <span data-slot="status-branch" className="min-w-0 truncate">
-          {branch}
-        </span>
-      )}
-      <span className="flex-1" />
       {devInstance && (
         <span
           data-slot="status-dev-instance"
@@ -71,24 +63,6 @@ export function WorkbenchStatusBar({
           Dev · {devInstance.name}
         </span>
       )}
-      {nextHint && <span className="flex-none">{nextHint} Next needs you</span>}
-      {paletteHint && <span className="flex-none">{paletteHint} Commands</span>}
-    </footer>
-  );
-}
-
-/** "iPhone is observing" indicator in the bottom status bar (decision 0055 revision): lists other devices viewing terminals in the selected tab; renders nothing when empty. */
-export function ViewerPresence({ names }: { names: readonly string[] }) {
-  const label = viewersLabel(names);
-  if (!label) return null;
-  return (
-    <span
-      data-slot="viewer-presence"
-      title={names.join(", ")}
-      className="flex min-w-0 flex-none items-center gap-1.25 text-fg-subtle"
-    >
-      <Eye aria-hidden="true" className="size-3 flex-none" />
-      <span className="truncate">{label}</span>
-    </span>
+    </div>
   );
 }

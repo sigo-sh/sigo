@@ -93,7 +93,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
     await expect(coreCard).toContainText("Connected to local herdr-core");
     await expect(coreCard).toContainText("2 cores");
     await expect(welcome.getByRole("listitem", { name: "Sign in" })).toBeVisible();
-    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Tab bar" })).toHaveCount(0);
 
     // Switch to beta.
     await coreCard.getByRole("button", { name: "Change" }).click();
@@ -109,11 +109,11 @@ test("local browser runs onboarding, switches core, inspects connection log on d
 
     // Complete onboarding to enter the workbench; reload goes straight to workbench.
     await welcome.getByRole("button", { name: "Not now, use on this computer only" }).click();
-    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "Tab bar" })).toBeVisible({
       timeout: 20_000,
     });
     await page.reload();
-    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "Tab bar" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(welcome).toHaveCount(0);
@@ -135,7 +135,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
 
     // When beta stops: top banner "Can't reach local core" appears in main area, and connection log records the switch and unreachable entries.
     await page.goto(new URL(`/computers/${switched.environmentId}`, page.url()).href);
-    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "Tab bar" })).toBeVisible({
       timeout: 20_000,
     });
     await beta.stop();
@@ -158,7 +158,7 @@ test("local browser runs onboarding, switches core, inspects connection log on d
       .getByRole("listitem", { name: "alpha" })
       .getByRole("button", { name: "Use" })
       .click();
-    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "Tab bar" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(lost).toHaveCount(0, { timeout: 30_000 });

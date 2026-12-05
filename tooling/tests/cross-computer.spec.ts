@@ -510,10 +510,12 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await expect(two.locator('[data-slot="space-behind"]')).toHaveText("↓1");
     // Web opens one computer per page: no "Filter by computer" control.
     await expect(page.getByRole("button", { name: "Filter by computer" })).toHaveCount(0);
-    // G7 (SIGO-115) status bar: one computer online on this page, focused terminal is on main of main worktree beta.
-    const status = page.getByRole("contentinfo", { name: "Status bar" });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
-    await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main");
+    // Decision 0063: no bottom status bar; online status is shown in the sidebar computer header and worktree/branch in the pane header.
+    await expect(page.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
+    await expect(
+      spaces.locator('[data-slot="computer-spaces"] [data-slot="status-dot"]').first(),
+    ).toHaveAttribute("title", "Online");
+    await expect(page.locator('[data-slot="pane-card"]').first()).toContainText("beta · main");
     await page.screenshot({ path: join(evidence, "web-space-repository.png") });
 
     // New terminal: open a shell in beta's worktree feat/x and verify cwd in core.
@@ -535,10 +537,11 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await expect(
       page.getByRole("tablist", { name: "beta tabs" }).getByRole("tab", { name: "wt-task" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
-    // Focus moves to the new terminal: status bar branch updates to its worktree beta-feat's feat/x.
-    await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta-feat · feat/x", {
-      timeout: 20_000,
-    });
+    // Focus moves to the new terminal: its pane header reflects worktree beta-feat on feat/x.
+    await expect(page.locator('[data-slot="pane-card"][data-focused="true"]')).toContainText(
+      "beta-feat · feat/x",
+      { timeout: 20_000 },
+    );
     const layout = (await layoutRpc(core.socket, "doc.get")).result as {
       value: {
         spaces: {
@@ -1458,12 +1461,11 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(agentRow("beta-agent")).toBeVisible({ timeout: 30_000 });
     await expect(agentRow("beta-agent").locator('[data-slot="inbox-space"]')).toHaveText("beta");
     await expect(agentRow("alpha-agent").locator('[data-slot="inbox-space"]')).toHaveText("alpha");
-    // G7 (SIGO-115) status bar: two computers online; local alpha in main area is not in a git repo, so no branch is shown.
-    const status = window.getByRole("contentinfo", { name: "Status bar" });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 computers online", {
-      timeout: 30_000,
-    });
-    await expect(status.locator('[data-slot="status-branch"]')).toHaveCount(0);
+    // Decision 0063: no bottom status bar; both computers show Online dots in the sidebar Spaces list.
+    await expect(window.getByRole("contentinfo", { name: "Status bar" })).toHaveCount(0);
+    await expect(
+      spaces.locator('[data-slot="computer-spaces"] [data-slot="status-dot"][title="Online"]'),
+    ).toHaveCount(2, { timeout: 30_000 });
     await window.screenshot({ path: join(evidence, "cross-computer-all.png") });
 
     // Filter to vps-tokyo: Inbox and Spaces show only that computer; Cmd+K scope label shows computer name and searches only its Spaces.
@@ -1544,11 +1546,8 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
     await expect(agentRow("beta-agent")).toHaveAttribute("aria-current", "true");
     await expect(agentRow("alpha-agent")).not.toHaveAttribute("aria-current");
-    // Status bar branch switches with the focused terminal to that computer's beta main worktree.
-    await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main", {
-      timeout: 30_000,
-    });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 computers online");
+    // Remote pane header shows that computer's beta main worktree.
+    await expect(pane).toContainText("beta · main", { timeout: 30_000 });
 
     // Remote goes offline: group header switches to offline dot while already-loaded Spaces stay listed; main-area pane keeps last frame and shows lost bar.
     await companion?.stop();
@@ -1562,8 +1561,10 @@ test.describe("桌面汇总账号下的电脑", () => {
       /vps-tokyo (just went unreachable|unreachable for \d+ min) · this is the view from before it went offline/,
       { timeout: 45_000 },
     );
-    // Computer in main area is unreachable: status bar shows only local computer online.
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 computer online");
+    // Only the local computer remains online in the sidebar.
+    await expect(
+      spaces.locator('[data-slot="computer-spaces"] [data-slot="status-dot"][title="Online"]'),
+    ).toHaveCount(1);
     await window.screenshot({ path: join(evidence, "cross-computer-offline.png") });
   });
 

@@ -66,3 +66,4 @@ One file per settled design decision: background, decision, rationale, supersede
 | 0060 | [Phone Inbox: hybrid rows, Needs you first; terminal view types straight into the terminal](./0060-mobile-inbox-density-and-terminal-input.md) | Mobile (decided 2026-12-04)         |
 | 0061 | [Mobile: Space detail with a live pane map, Look settings with pinch, no demo mode](./0061-mobile-space-detail-look-no-demo.md)                | Mobile (decided 2026-12-04)         |
 | 0062 | [Inbox and pane headers lead with bare Agent brand icons and trail Sigo status glyphs](./0062-inbox-agent-icon-and-trailing-status.md)         | Inbox (decided 2026-12-04)          |
+| 0063 | [Remove permanent workbench bottom status bar](./0063-remove-workbench-status-bar.md)                                                          | Visual (decided 2026-12-05)         |

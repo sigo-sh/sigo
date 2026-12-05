@@ -210,7 +210,7 @@ export function TabBarReveal({
 }
 
 /**
- * Full-window workbench shell: sidebar and main area (tab bar / pane area / status bar) share one grid.
+ * Full-window workbench shell: sidebar and main area (tab bar / pane area) share one grid.
  * Renders the same root element whether or not the sidebar is present, keeping the main area's tree position stable so it does not remount when the sidebar appears.
  * Coordinates the wide-screen sidebar width transition lifecycle, inert/focus handoff, and deferred terminal grid settling (ADR-0010 Addendum).
  */
@@ -224,9 +224,9 @@ export function DeskShell({
   sidebar?: ReactNode;
   /** Whether the sidebar is collapsed; applies only when the sidebar is present. */
   sidebarCollapsed: boolean;
-  /** Whether to dim the main area (local core disconnected); sidebar and status bar stay unchanged. */
+  /** Whether to dim the main area (local core disconnected); sidebar stays unchanged. */
   dimMain: boolean;
-  /** Main area: tab bar, pane area, and status bar. */
+  /** Main area: tab bar and pane area. */
   children: ReactNode;
 }) {
   const hasSidebar = Boolean(sidebar);
