@@ -55,10 +55,12 @@ async function drag(
 ) {
   const version = async () =>
     z.object({ version: z.number() }).parse((await layoutRpc(socket, "doc.get")).result).version;
+  const panel = page.locator("[data-scene-layout]:visible");
   const previousVersion = await version();
+  await expect(panel).toHaveAttribute("data-scene-layout", String(previousVersion));
   await expect(divider).not.toHaveAttribute("aria-disabled", "true");
   const line = await divider.boundingBox();
-  if (!line) throw new Error("分隔线不可见");
+  if (!line) throw new Error("The split divider is not visible.");
   const x = line.x + line.width / 2;
   const y = line.y + line.height / 2;
   const sample = await picture(canvas);
@@ -85,8 +87,17 @@ async function drag(
     await page.mouse.up();
   }
   await expect.poll(version).toBeGreaterThan(previousVersion);
+  // Core can save the edit before the viewer renders its pending state or applies the saved layout.
+  // Wait for the applied version before checking that the next drag can start.
+  const committedVersion = await version();
+  await expect(panel).toHaveAttribute("data-scene-layout", String(committedVersion));
   await expect(divider).not.toHaveAttribute("aria-disabled", "true");
   await expect.poll(() => picture(canvas)).toEqual(sample);
+  console.log("Viewer divider drag committed", {
+    axis: vertical ? "y" : "x",
+    previousVersion,
+    committedVersion,
+  });
 }
 
 async function checkMinimum(
@@ -96,14 +107,22 @@ async function checkMinimum(
   vertical: boolean,
   cell: number,
 ) {
+  await expect(divider).not.toHaveAttribute("aria-disabled", "true");
   const line = await divider.boundingBox();
-  if (!line) throw new Error("分隔线不可见");
+  if (!line) throw new Error("The split divider is not visible.");
   const x = line.x + line.width / 2;
   const y = line.y + line.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   try {
     await page.mouse.move(vertical ? x : 0, vertical ? 0 : y);
+    // Confirm the pane shrank before testing its minimum.
+    await expect
+      .poll(async () => {
+        const box = await divider.boundingBox();
+        return box ? (vertical ? box.y - line.y : box.x - line.x) : Infinity;
+      })
+      .toBeLessThan(0);
     const available = await viewport.evaluate((el, vertical) => {
       const content = el.firstElementChild;
       if (!content) throw new Error("缺少滚动内容区");

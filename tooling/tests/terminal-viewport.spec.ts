@@ -269,6 +269,7 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   let other: Page | undefined;
+  let control: Awaited<ReturnType<typeof watchControl>> | undefined;
   try {
     core = await startCore(join(root, "core"), "viewport-probe", undefined, {
       mode: "history-keys",
@@ -290,7 +291,10 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     const writerViewport = output(other);
     const writerLatest = other.getByRole("button", { name: "Jump to latest" });
     const writerViewState = async () => ({
-      top: await writerViewport.evaluate((element) => element.scrollTop),
+      ...(await writerViewport.evaluate((element) => ({
+        top: element.scrollTop,
+        bottomGap: element.scrollHeight - element.clientHeight - element.scrollTop,
+      }))),
       reviewing: await writerLatest.isVisible(),
     });
     const writer = other.getByRole("textbox", { name: "Terminal input" });
@@ -299,6 +303,18 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     await writer.fill("a");
     await expect.poll(async () => (await read()).keys).toBe("61");
 
+    // PTY input can arrive before the writer's initial history reaches the viewport.
+    // Wait until the writer follows a populated scrollback to the bottom before testing the viewer.
+    await expect
+      .poll(async () => {
+        const { top, bottomGap, reviewing } = await writerViewState();
+        return top > 0 && bottomGap < 1 && !reviewing;
+      })
+      .toBe(true);
+    control = await watchControl(page, "t7");
+    const controlBefore = control.current();
+    expect(controlBefore.owner).toBe("other");
+    expect(controlBefore.holder).toBeDefined();
     const before = await read();
     const writerBefore = await writerViewState();
     const documentBefore = await layout();
@@ -330,13 +346,19 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     await expect.poll(writerViewState).toEqual(writerBefore);
     await output(page).screenshot({ path: testInfo.outputPath("viewer-history.png") });
     expect(await mutations()).toEqual(requestsBefore);
+    expect(control.current()).toEqual(controlBefore);
     expect(await read()).toEqual(before);
     expect(await layout()).toEqual(documentBefore);
-    console.log("查看者调字号和翻页前后的操作者视口", writerBefore, await writerViewState());
+    console.log("Writer viewport and control before and after viewer review", {
+      viewportBefore: writerBefore,
+      viewportAfter: await writerViewState(),
+      controlBefore: { owner: controlBefore.owner, epoch: controlBefore.epoch },
+      controlAfter: { owner: control.current().owner, epoch: control.current().epoch },
+    });
 
     await writer.fill("b");
     await expect.poll(read).toEqual({ ...before, keys: "6162" });
-    console.log("查看者字号前后真实 PTY", before, await read());
+    console.log("Writer PTY before viewer review and after writer input", before, await read());
 
     const settingsLocation = new URL(page.url());
     settingsLocation.searchParams.set("settings", "appearance");
@@ -349,6 +371,7 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     await expect(output(other)).toHaveAttribute("data-scene-font-size", "14");
   } finally {
     await cleanUp(
+      () => control?.close(),
       () => other?.close(),
       () => local?.dispose(),
       () => core?.stop(),
