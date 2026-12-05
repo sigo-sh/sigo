@@ -114,13 +114,15 @@ jobs:
     # when any test still skips for a missing isolated core (SIGO-343).
     # macOS runner on purpose: frame-by-frame and rendering specs need a real GPU (Metal/WebGPU).
     # Ubuntu runners have none, so Chromium falls back to SwiftShader WebGL2 and these specs time out.
-    # Four shards stay under the macOS concurrent-job limit; the timeout covers 1 worker on 3 vCPUs.
+    # One worker per runner: the hosted runner has 3 vCPUs and a paravirtual GPU, and every test already
+    # runs a browser, an isolated core and a Companion. Five shards keep each runner near 15 minutes
+    # (about 6 of them setup) while staying within the macOS concurrent-job limit.
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -143,8 +145,9 @@ jobs:
       - name: Run Web specs against the isolated core
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/sigo-real-core-web.json
+          SIGO_TEST_WORKERS: "1"
         run: |
-          pnpm test:e2e --project=web --forbid-only --reporter=line,json --shard=${{ matrix.shard }}/4
+          pnpm test:e2e --project=web --forbid-only --reporter=line,json --shard=${{ matrix.shard }}/5
           node tooling/check/real-core-skips.mjs "$PLAYWRIGHT_JSON_OUTPUT_FILE"
       - uses: actions/upload-artifact@v4
         if: failure()
