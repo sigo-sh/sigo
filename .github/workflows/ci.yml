@@ -110,8 +110,11 @@ jobs:
     # Web project with SIGO_TEST_HC: real-core specs run, fixture-only specs skip themselves.
     # Sharded by spec file to keep each runner under 15 minutes; the guard script fails the shard
     # when any test still skips for a missing isolated core (SIGO-343).
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # macOS runner on purpose: frame-by-frame and rendering specs need a real GPU (Metal/WebGPU).
+    # Ubuntu runners have none, so Chromium falls back to SwiftShader WebGL2 and these specs time out.
+    # Four shards stay under the macOS concurrent-job limit; the timeout covers 1 worker on 3 vCPUs.
+    runs-on: macos-15
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -132,7 +135,7 @@ jobs:
         with:
           path: ~/.cache/sigo/wasm-bindgen
           key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       - run: pnpm build:test
       - uses: ./.github/actions/setup-herdr-core
       - name: Run Web specs against the isolated core
