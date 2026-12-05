@@ -376,12 +376,18 @@ importers:
       '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
+      '@sigo/cloud-environments':
+        specifier: workspace:*
+        version: link:../../contexts/cloud-environments
       '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/sqlite-store':
+        specifier: workspace:*
+        version: link:../../packages/sqlite-store
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20260730.1)(kysely@0.29.9)

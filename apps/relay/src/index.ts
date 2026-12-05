@@ -11,6 +11,20 @@ import {
   type RateLimitRule,
 } from "@sigo/accounts/server";
 import {
+  CLOUD_ENVIRONMENTS_PATH,
+  CLOUD_PLAN_PATH,
+  CLOUD_USAGE_PATH,
+  OAUTH_CALLBACK_PATH,
+  readBotPresenceSnapshotPath,
+  readBotReadSnapshotPath,
+  readCloudEnvironmentPath,
+  readEnvironmentWebhookMailboxPath,
+  readWebhookIngressToken,
+  readWebhookRoutePath,
+  WEBHOOK_ROUTES_PATH,
+} from "@sigo/cloud-environments/contract";
+import { forgetCloudAccount } from "@sigo/cloud-environments/server";
+import {
   readLiveActivityInstallationPath,
   readPushCredentialPath,
   readPushGatewayPath,
@@ -33,6 +47,15 @@ import {
 
 import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
+import {
+  handleBotPresenceSnapshot,
+  handleBotReadSnapshot,
+  handleCloudEnvironmentAction,
+  handleCloudPlan,
+  handleCloudUsage,
+  handleCreateCloudEnvironment,
+} from "./cloud-api.ts";
+import type { CloudEnvironmentDO } from "./cloud-environment.ts";
 import { openDatabase } from "./database.ts";
 import { ENVIRONMENT_KEY_HEADER, type EnvironmentRelay } from "./environment-relay.ts";
 import {
@@ -46,11 +69,21 @@ import {
   handlePushInstallationRequest,
 } from "./push-gateway.ts";
 import { matchRoute } from "./routes.ts";
+import {
+  handleEnvironmentWebhookMailbox,
+  handleOAuthCallback,
+  handleRegisterWebhookRoute,
+  handleWebhookIngress,
+  handleWebhookRouteAction,
+} from "./webhook-api.ts";
 
+export { CloudEnvironmentDO } from "./cloud-environment.ts";
 export { EnvironmentRelay } from "./environment-relay.ts";
 
 interface Env extends ApnsBindings {
   ENVIRONMENT_RELAY: DurableObjectNamespace<EnvironmentRelay>;
+  CLOUD_ENVIRONMENT: DurableObjectNamespace<CloudEnvironmentDO>;
+  CLOUD_STORAGE: R2Bucket;
   DB: D1Database;
   SIGO_WEB_ORIGIN: string;
   // Account service (accounts context): account routes are unavailable when secrets or origin are missing.
@@ -119,14 +152,37 @@ async function environmentStatuses(env: Env, ids: string[]) {
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+
+  // Stateless zero-persistence OAuth callback redirector (ADR-0030): handled before opening D1 or DOs.
+  if (url.pathname === OAUTH_CALLBACK_PATH) {
+    return handleOAuthCallback(request, env.SIGO_WEB_ORIGIN);
+  }
+
   // Account service and Relay share one Worker and one D1 database (ADR-0002/0003); routes owned by accounts are handled there first.
   const accountConfig = readAccountServiceConfig(env);
-  const url = new URL(request.url);
   const db = openDatabase(env.DB);
+  const cloudDeps = {
+    db,
+    cloudEnvironments: env.CLOUD_ENVIRONMENT,
+    environmentRelays: env.ENVIRONMENT_RELAY,
+    storage: env.CLOUD_STORAGE,
+  };
+
+  // Public sealed-box webhook ingress (`hooks.<service>/wh/<token>` or `<service>/wh/<token>`).
+  const webhookToken = readWebhookIngressToken(url.pathname);
+  if (webhookToken) {
+    return handleWebhookIngress(request, webhookToken, cloudDeps);
+  }
+
   const accounts = accountConfig
     ? createAccountService(db, accountConfig, {
         beforeDeleteAccount: async (accountId) => {
           await forgetLiveActivityAccount(db, accountId);
+          const r2Keys = await forgetCloudAccount(db, accountId);
+          if (r2Keys.length > 0) {
+            await env.CLOUD_STORAGE.delete(r2Keys);
+          }
           await unlinkAccountEnvironments(db, accountId);
         },
       })
@@ -164,6 +220,49 @@ async function route(request: Request, env: Env): Promise<Response> {
           apns: readApns(env),
         })
       );
+
+    // Cloud usage, plan, provisioning, and webhook route repointing (account-authenticated).
+    if (url.pathname === CLOUD_USAGE_PATH) {
+      return handleCloudUsage(request, accounts, accountConfig, db);
+    }
+    if (url.pathname === CLOUD_PLAN_PATH) {
+      return handleCloudPlan(request, accounts, accountConfig, db);
+    }
+    if (url.pathname === CLOUD_ENVIRONMENTS_PATH) {
+      return handleCreateCloudEnvironment(request, accounts, accountConfig, cloudDeps);
+    }
+    const webhookAction = readWebhookRoutePath(url.pathname);
+    if (webhookAction) {
+      return handleWebhookRouteAction(request, webhookAction, accounts, accountConfig, cloudDeps);
+    }
+  }
+
+  // Routes accepting either Account Bearer or Companion environment-key signatures.
+  if (url.pathname === WEBHOOK_ROUTES_PATH) {
+    return handleRegisterWebhookRoute(request, accounts, accountConfig, db);
+  }
+  const cloudEnvRoute = readCloudEnvironmentPath(url.pathname);
+  if (cloudEnvRoute) {
+    return handleCloudEnvironmentAction(request, cloudEnvRoute, accounts, accountConfig, cloudDeps);
+  }
+  const presenceEnvId = readBotPresenceSnapshotPath(url.pathname);
+  if (presenceEnvId) {
+    return handleBotPresenceSnapshot(request, presenceEnvId, accounts, accountConfig, cloudDeps);
+  }
+  const readSnapshotRoute = readBotReadSnapshotPath(url.pathname);
+  if (readSnapshotRoute) {
+    return handleBotReadSnapshot(
+      request,
+      readSnapshotRoute.environmentId,
+      readSnapshotRoute.botId,
+      accounts,
+      accountConfig,
+      cloudDeps,
+    );
+  }
+  const mailboxRoute = readEnvironmentWebhookMailboxPath(url.pathname);
+  if (mailboxRoute) {
+    return handleEnvironmentWebhookMailbox(request, mailboxRoute, cloudDeps);
   }
 
   // Push gateway: Companion calls directly with a signature from the Environment private key, without an Account session.
