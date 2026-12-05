@@ -545,8 +545,18 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     await expect
       .poll(async () => tickOf(await paneText(page, "a1")), { timeout: 60_000 })
       .toBeGreaterThan(before + 5);
+    // "Latest content" means the recovered stream is live: the screen reaches the tick the probe itself reports after recovery
+    // (it is not left on a replayed or backlogged screen). Comparing one canvas read with one probe read against a fixed tick count
+    // only measured how long the two reads took (150 ms per tick), which grows with machine load. The probe's own counter
+    // gives an ordering instead: the screen can never be ahead of it, and a live stream must catch up to it.
+    const shownBefore = tickOf(await paneText(page, "a1"));
     const latest = (await core.probe()).tick ?? 0;
-    expect(Math.abs(latest - tickOf(await paneText(page, "a1")))).toBeLessThanOrEqual(5);
+    expect(shownBefore).toBeLessThanOrEqual(latest);
+    const catchUpFrom = Date.now();
+    await expect
+      .poll(async () => tickOf(await paneText(page, "a1")), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(latest);
+    report.reconnectCatchUpMs = Date.now() - catchUpFrom;
     report.reconnectMs = Date.now() - restartAt;
     watching.on = false;
     await watch;
