@@ -7,6 +7,8 @@ import {
   type BotPresetId,
   type BotRuntimeTarget,
 } from "@sigo/bots/contract";
+import type { CodingCliChoice } from "@sigo/model-access/contract";
+import { buildDetectedAgentOptions, defaultAgentOptionId } from "@sigo/model-access/headless";
 import { useNavigate } from "@tanstack/react-router";
 import { Cloud, Download, Laptop, RotateCw, X } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
@@ -25,28 +27,13 @@ import {
 import { isApple } from "../workbench/shortcuts.ts";
 import { botLink } from "./bot-links.ts";
 import { useCreateBotMutation } from "./bots-api.ts";
+import { useModelAccessOverview } from "./model-access-api.ts";
 
-const AGENT_OPTIONS: readonly {
-  readonly id: BotAgentDriver;
-  readonly label: string;
-  readonly note: string;
-}[] = [
-  {
-    id: "claude-code",
-    label: "Claude Code",
-    note: "Detected locally · uses your own subscription",
-  },
-  {
-    id: "codex",
-    label: "Codex",
-    note: "Detected locally · uses your own subscription",
-  },
-  {
-    id: "opencode",
-    label: "OpenCode",
-    note: "Uses configured provider credentials",
-  },
-];
+function toBotAgentDriver(choice: CodingCliChoice): BotAgentDriver {
+  if (choice === "codex") return "codex";
+  if (choice === "opencode") return "opencode";
+  return "claude-code";
+}
 
 interface ImportedFiles {
   soul?: string | undefined;
@@ -78,11 +65,17 @@ export function NewBotDialog({
   const [responsibility, setResponsibility] = useState(initialPreset.defaultResponsibility);
   const [avatar, setAvatar] = useState<BotAvatar>(initialPreset.defaultAvatar);
   const [runtime, setRuntime] = useState<BotRuntimeTarget>("local");
-  const [agentDriver, setAgentDriver] = useState<BotAgentDriver>("claude-code");
+  const [selectedAgentChoice, setSelectedAgentChoice] = useState<CodingCliChoice | null>(null);
   const [agentExpanded, setAgentExpanded] = useState(false);
   const [imports, setImports] = useState<ImportedFiles>({});
   const [wasOpen, setWasOpen] = useState(open);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const modelOverview = useModelAccessOverview(environmentId, undefined, open);
+  const detectedClis = modelOverview.data?.detectedClis ?? [];
+  const agentOptions = buildDetectedAgentOptions(detectedClis);
+  const recommendedChoice = defaultAgentOptionId(detectedClis);
+  const activeAgentChoice = selectedAgentChoice ?? recommendedChoice;
 
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -93,7 +86,7 @@ export function NewBotDialog({
       setResponsibility(def.defaultResponsibility);
       setAvatar(def.defaultAvatar);
       setRuntime("local");
-      setAgentDriver("claude-code");
+      setSelectedAgentChoice(null);
       setAgentExpanded(false);
       setImports({});
     }
@@ -151,7 +144,7 @@ export function NewBotDialog({
         avatar,
         responsibility: responsibility.trim(),
         runtime,
-        agentDriver,
+        agentDriver: toBotAgentDriver(activeAgentChoice),
         ...(hasImports && { imports }),
       },
       {
@@ -179,7 +172,7 @@ export function NewBotDialog({
   }
 
   const selectedAgent =
-    AGENT_OPTIONS.find((option) => option.id === agentDriver) ?? AGENT_OPTIONS[0]!;
+    agentOptions.find((option) => option.id === activeAgentChoice) ?? agentOptions[0]!;
   const importedNames = [
     imports.soul ? "SOUL.md" : undefined,
     imports.memory ? "MEMORY.md" : undefined,
@@ -334,8 +327,13 @@ export function NewBotDialog({
             </div>
           </div>
 
-          {/* Agent row (collapsed by default, Change expands) */}
-          <div className="flex flex-col gap-2 rounded-card bg-fill-regular px-3.5 py-2">
+          {/* Agent row (collapsed by default, auto-detected from host environment, Change expands) */}
+          <div
+            data-slot="bot-agent-selector"
+            data-agent-id={selectedAgent.id}
+            data-agent-detected={selectedAgent.detected ? "true" : "false"}
+            className="flex flex-col gap-2 rounded-card bg-fill-regular px-3.5 py-2"
+          >
             <div className="flex min-h-6 items-center gap-2">
               <span className="text-label text-fg-muted">Agent</span>
               <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
@@ -357,21 +355,25 @@ export function NewBotDialog({
                 aria-label="Coding agent"
                 className="flex flex-wrap gap-1.5 pt-1"
               >
-                {AGENT_OPTIONS.map((option) => (
+                {agentOptions.map((option) => (
                   <button
                     key={option.id}
                     type="button"
                     role="radio"
-                    aria-checked={option.id === agentDriver}
-                    onClick={() => setAgentDriver(option.id)}
+                    aria-checked={option.id === activeAgentChoice}
+                    data-slot="bot-agent-option"
+                    data-agent-id={option.id}
+                    data-detected={option.detected ? "true" : "false"}
+                    onClick={() => setSelectedAgentChoice(option.id)}
                     className={cn(
                       "h-7 cursor-pointer rounded-capsule border-0 px-3 text-label transition-colors outline-none focus-visible:ring-2 focus-visible:ring-line-focus",
-                      option.id === agentDriver
+                      option.id === activeAgentChoice
                         ? "bg-accent-dim font-semibold text-fg-on-accent-dim"
                         : "bg-surface-popover font-medium text-fg-muted hover:text-fg",
                     )}
                   >
                     {option.label}
+                    {option.detected ? " · detected" : ""}
                   </button>
                 ))}
               </div>

@@ -18,6 +18,8 @@ import { BOT_OWNED_TERMINAL_LABEL, HERDR_SEEN_LABEL } from "@sigo/terminals/cont
 import { readTerminalTail } from "@sigo/terminals/server";
 import { z } from "zod";
 
+import { matchRunQuotaExhaustion } from "./model-access-runtime.ts";
+
 const freshTerminalFactSchema = z
   .object({
     state: z.enum(["live", "finished"]).optional(),
@@ -119,6 +121,14 @@ export interface BotRunSupervisorOptions {
     readonly runId: string;
     readonly workspaceRoot?: string | undefined;
   }) => RunSkillMountResult;
+  readonly onRunQuotaExhausted?: (event: {
+    readonly botId: string;
+    readonly taskId: string;
+    readonly runId: string;
+    readonly subscriptionKey: string;
+    readonly reason: string;
+    readonly resetsAt?: number | undefined;
+  }) => void | Promise<void>;
   readonly durationCheckIntervalMs?: number | undefined;
 }
 
@@ -309,9 +319,23 @@ export function createBotRunSupervisor(options: BotRunSupervisorOptions): BotRun
         promptKey,
       });
     } else if (status.state === "error") {
+      const reason = status.msg?.trim() || "Coding agent reported an error";
+      const bot = bots.getBot(run.botId)?.bot;
+      const quotaHit = matchRunQuotaExhaustion(reason, bot?.agentDriver ?? "claude-code");
+      if (quotaHit && options.onRunQuotaExhausted) {
+        await options.onRunQuotaExhausted({
+          botId: run.botId,
+          taskId: run.taskId,
+          runId: run.id,
+          subscriptionKey: quotaHit.subscriptionKey,
+          reason,
+          ...(quotaHit.resetsAt !== undefined && { resetsAt: quotaHit.resetsAt }),
+        });
+        return;
+      }
       await bots.handleRunFailure({
         runId: run.id,
-        reason: status.msg?.trim() || "Coding agent reported an error",
+        reason,
       });
     }
   }

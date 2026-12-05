@@ -1,5 +1,25 @@
 export { createPiBrainAdapter, type PiBrainAdapterOptions } from "./adapter.ts";
 export {
+  createBrainProviderRegistry,
+  type BrainProviderRegistryHandle,
+  type BrainQuotaExhaustedEvent,
+  type RegisterAnthropicByokProviderOptions,
+  type RegisterCliSubscriptionProvidersOptions,
+  type RegisterOpenAiCompatibleProviderOptions,
+} from "./brain-provider-registry.ts";
+export {
+  DISABLED_NATIVE_BRAIN_TOOLS,
+  createNodeCliSubprocessPort,
+  type CliBrainMessage,
+  type CliBrainToolDefinition,
+  type CliSubprocessEvent,
+  type CliSubprocessPort,
+  type CliSubprocessRequest,
+  type CliSubprocessUsage,
+  type NodeCliSubprocessPortOptions,
+  type SubscriptionCliAdapterKind,
+} from "./cli-subprocess-port.ts";
+export {
   type ConstraintCandidate,
   type ConstraintCandidateExtractor,
   defaultExtractConstraintCandidates,
@@ -16,4 +36,5 @@ export {
   type FauxRecordedMessage,
   type FauxRecordedRequest,
 } from "./faux-provider.ts";
+export type { CliQuotaExhaustedEvent, CliSessionCursor } from "./subscription-cli-provider.ts";
 export { type GateDecisionParkedInfo } from "./tool-bridge.ts";

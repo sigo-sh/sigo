@@ -100,6 +100,9 @@ importers:
       '@sigo/layout':
         specifier: workspace:*
         version: link:../../contexts/layout
+      '@sigo/model-access':
+        specifier: workspace:*
+        version: link:../../contexts/model-access
       '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
@@ -461,6 +464,9 @@ importers:
       '@sigo/layout':
         specifier: workspace:*
         version: link:../../contexts/layout
+      '@sigo/model-access':
+        specifier: workspace:*
+        version: link:../../contexts/model-access
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
