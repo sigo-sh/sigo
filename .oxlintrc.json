@@ -102,7 +102,11 @@
         "apps/companion/src/**",
         "contexts/*/src/**",
         "packages/hc-rpc/src/**",
-        "packages/relay-tunnel/src/**"
+        "packages/relay-tunnel/src/**",
+        "packages/sqlite-store/src/**",
+        "packages/decision-protocol/src/**",
+        "packages/bot-tooling/src/**",
+        "packages/pi-brain-adapter/src/**"
       ],
       "rules": { "typescript/no-unsafe-type-assertion": "error" }
     },

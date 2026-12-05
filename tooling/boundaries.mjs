@@ -42,6 +42,14 @@ export function checkBoundary(root, file, specifier) {
     return "React dependencies belong in a client app or a context's headless layer.";
   }
 
+  // ADR-0031 & ADR-0032: quarantine Pi engine packages, Chord, and subscription CLI SDKs inside @sigo/pi-brain-adapter.
+  if (
+    !(source.tier === "packages" && source.name === "pi-brain-adapter") &&
+    quarantinedBrainSdks.test(specifier)
+  ) {
+    return "Pi engine packages, Chord, and subscription CLI SDKs may only be imported inside @sigo/pi-brain-adapter (ADR-0031).";
+  }
+
   if (specifier.startsWith(".") || isAbsolute(specifier)) {
     const target = resolve(dirname(file), specifier);
     if (relative(source.path, target).startsWith("..")) {
@@ -67,7 +75,41 @@ export function checkBoundary(root, file, specifier) {
   if (!Object.hasOwn(destination.manifest.exports ?? {}, entry ? `.${entry}` : ".")) {
     return "Use a declared package export.";
   }
-  if (source.tier === "apps" && ["web", "mobile"].includes(source.name) && entry === "/server") {
+  // ADR-0031: zero horizontal imports among the five Environment Bot contexts; Companion is the sole composition root.
+  if (
+    source.tier === "contexts" &&
+    botEnvironmentContexts.has(source.name) &&
+    destination.tier === "contexts" &&
+    botEnvironmentContexts.has(name) &&
+    name !== source.name
+  ) {
+    return "Environment Bot contexts must not import one another; declare narrow ports and wire them in apps/companion (ADR-0031).";
+  }
+  // ADR-0031: @sigo/cloud-environments depends unidirectionally only on @sigo/accounts/contract, @sigo/relay/contract, and foundation packages.
+  if (
+    source.tier === "contexts" &&
+    source.name === "cloud-environments" &&
+    destination.tier === "contexts" &&
+    name !== "cloud-environments" &&
+    !cloudEnvironmentAllowedContexts.has(specifier)
+  ) {
+    return "@sigo/cloud-environments may only depend on @sigo/accounts/contract, @sigo/relay/contract, and foundation packages (ADR-0031).";
+  }
+  // ADR-0031: enforce the Bot foundation package DAG (sqlite-store <- decision-protocol <- bot-tooling <- pi-brain-adapter).
+  if (
+    source.tier === "packages" &&
+    destination.tier === "packages" &&
+    botFoundationRank.has(source.name) &&
+    botFoundationRank.has(name) &&
+    botFoundationRank.get(name) >= botFoundationRank.get(source.name)
+  ) {
+    return "Bot foundation packages must follow the DAG: sqlite-store <- decision-protocol <- bot-tooling <- pi-brain-adapter (ADR-0031).";
+  }
+  if (
+    source.tier === "apps" &&
+    ["web", "mobile"].includes(source.name) &&
+    (entry === "/server" || specifier === "@sigo/pi-brain-adapter")
+  ) {
     return "Client code may import the contract entry, not the server entry.";
   }
   // One Environment service per computer (ADR-0014): the desktop main process holds no Environment state; the Environment service runs only in the Companion inside the utility process.
@@ -85,6 +127,33 @@ export function checkBoundary(root, file, specifier) {
   return null;
 }
 
+/** Quarantined brain runtime & subscription CLI SDK packages allowed only inside @sigo/pi-brain-adapter (ADR-0031, ADR-0032). */
+const quarantinedBrainSdks =
+  /^(?:@earendil-works\/(?:pi-[^/]+|chord)|@anthropic-ai\/(?:claude-agent-sdk|claude-code)|@openai\/codex(?:-sdk)?|@agentclientprotocol\/[^/]+)(?:\/|$)/;
+
+/** The five Environment Bot contexts that must have zero horizontal sibling imports (ADR-0031). */
+const botEnvironmentContexts = new Set([
+  "bots",
+  "skills",
+  "routines",
+  "connectors",
+  "model-access",
+]);
+
+/** Allowed context imports for @sigo/cloud-environments (ADR-0031). */
+const cloudEnvironmentAllowedContexts = new Set([
+  "@sigo/accounts/contract",
+  "@sigo/relay/contract",
+]);
+
+/** Dependency rank for the four Bot foundation packages (lower rank may not import higher rank). */
+const botFoundationRank = new Map([
+  ["sqlite-store", 0],
+  ["decision-protocol", 1],
+  ["bot-tooling", 2],
+  ["pi-brain-adapter", 3],
+]);
+
 /** Environment server entrypoints: in desktop, only the utility process entrypoint hosting Companion may use them. */
 const environmentServices = new Set([
   "@sigo/companion/daemon",
@@ -92,6 +161,12 @@ const environmentServices = new Set([
   "@sigo/terminals/server",
   "@sigo/notifications/server",
   "@sigo/layout/server",
+  "@sigo/bots/server",
+  "@sigo/skills/server",
+  "@sigo/routines/server",
+  "@sigo/connectors/server",
+  "@sigo/model-access/server",
+  "@sigo/pi-brain-adapter",
 ]);
 
 /**

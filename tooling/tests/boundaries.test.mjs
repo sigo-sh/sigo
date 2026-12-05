@@ -327,3 +327,151 @@ test("sigo/english-comments forbids CJK characters and full-width punctuation in
     [2, 3],
   );
 });
+
+test("ADR-0031 quarantines @earendil-works/pi-*, chord, and subscription CLI SDKs inside @sigo/pi-brain-adapter", () => {
+  const adapter = resolve(root, "packages/pi-brain-adapter/src/index.ts");
+  const tooling = resolve(root, "packages/bot-tooling/src/index.ts");
+  const botsServer = resolve(root, "contexts/bots/src/server.ts");
+  const companion = resolve(root, "apps/companion/src/daemon.ts");
+  const relay = resolve(root, "apps/relay/src/index.ts");
+
+  const quarantined = [
+    "@earendil-works/pi-durable",
+    "@earendil-works/pi-durable/storage/sqlite/node",
+    "@earendil-works/pi-durable/tool-search",
+    "@earendil-works/pi-ai",
+    "@earendil-works/pi-ai/providers/faux",
+    "@earendil-works/pi-schema",
+    "@earendil-works/chord",
+    "@earendil-works/chord/output",
+    "@anthropic-ai/claude-agent-sdk",
+    "@anthropic-ai/claude-code",
+    "@openai/codex-sdk",
+    "@agentclientprotocol/sdk",
+  ];
+
+  for (const specifier of quarantined) {
+    assert.equal(checkBoundary(root, adapter, specifier), null, `adapter may import ${specifier}`);
+    for (const caller of [tooling, botsServer, companion, relay]) {
+      assert.ok(
+        checkBoundary(root, caller, specifier),
+        `${caller} must not import quarantined package ${specifier}`,
+      );
+    }
+  }
+});
+
+test("ADR-0031 forbids horizontal sibling imports among the five Environment Bot contexts", () => {
+  const siblings = ["bots", "skills", "routines", "connectors", "model-access"];
+  for (const from of siblings) {
+    const serverFile = resolve(root, `contexts/${from}/src/server.ts`);
+    const contractFile = resolve(root, `contexts/${from}/src/contract.ts`);
+    for (const to of siblings) {
+      if (from === to) continue;
+      for (const entry of ["/server", "/contract", "/client", "/headless"]) {
+        assert.ok(
+          checkBoundary(root, serverFile, `@sigo/${to}${entry}`),
+          `${from}/server must not import @sigo/${to}${entry}`,
+        );
+        assert.ok(
+          checkBoundary(root, contractFile, `@sigo/${to}${entry}`),
+          `${from}/contract must not import @sigo/${to}${entry}`,
+        );
+      }
+    }
+  }
+
+  // Allowed imports: Companion composition root, foundation packages, and approved contract edges.
+  const companion = resolve(root, "apps/companion/src/daemon.ts");
+  assert.equal(checkBoundary(root, companion, "@sigo/bots/server"), null);
+  assert.equal(checkBoundary(root, companion, "@sigo/skills/server"), null);
+  assert.equal(checkBoundary(root, companion, "@sigo/pi-brain-adapter"), null);
+  assert.equal(
+    checkBoundary(root, resolve(root, "contexts/bots/src/server.ts"), "@sigo/bot-tooling"),
+    null,
+  );
+  assert.equal(
+    checkBoundary(root, resolve(root, "contexts/bots/src/server.ts"), "@sigo/terminals/contract"),
+    null,
+  );
+  assert.equal(
+    checkBoundary(root, resolve(root, "contexts/bots/src/headless/index.ts"), "react"),
+    null,
+  );
+  assert.ok(checkBoundary(root, resolve(root, "contexts/bots/src/server.ts"), "react"));
+});
+
+test("ADR-0031 enforces cloud-environments dependencies, foundation DAG, and desktop/client server guards", () => {
+  const cloudServer = resolve(root, "contexts/cloud-environments/src/server.ts");
+  assert.equal(checkBoundary(root, cloudServer, "@sigo/accounts/contract"), null);
+  assert.equal(checkBoundary(root, cloudServer, "@sigo/relay/contract"), null);
+  assert.equal(checkBoundary(root, cloudServer, "@sigo/sqlite-store"), null);
+  assert.ok(checkBoundary(root, cloudServer, "@sigo/accounts/server"));
+  assert.ok(checkBoundary(root, cloudServer, "@sigo/bots/contract"));
+  assert.ok(checkBoundary(root, cloudServer, "@sigo/bots/server"));
+
+  // Foundation DAG: sqlite-store <- decision-protocol <- bot-tooling <- pi-brain-adapter
+  assert.equal(
+    checkBoundary(
+      root,
+      resolve(root, "packages/pi-brain-adapter/src/index.ts"),
+      "@sigo/bot-tooling",
+    ),
+    null,
+  );
+  assert.equal(
+    checkBoundary(
+      root,
+      resolve(root, "packages/bot-tooling/src/index.ts"),
+      "@sigo/decision-protocol",
+    ),
+    null,
+  );
+  assert.ok(
+    checkBoundary(
+      root,
+      resolve(root, "packages/sqlite-store/src/index.ts"),
+      "@sigo/decision-protocol",
+    ),
+  );
+  assert.ok(
+    checkBoundary(
+      root,
+      resolve(root, "packages/decision-protocol/src/index.ts"),
+      "@sigo/bot-tooling",
+    ),
+  );
+  assert.ok(
+    checkBoundary(
+      root,
+      resolve(root, "packages/bot-tooling/src/index.ts"),
+      "@sigo/pi-brain-adapter",
+    ),
+  );
+  assert.ok(
+    checkBoundary(root, resolve(root, "packages/bot-tooling/src/index.ts"), "@sigo/bots/contract"),
+  );
+
+  // Desktop main process cannot import bot environment server entries or pi-brain-adapter.
+  const desktopMain = resolve(root, "apps/desktop/src/main.ts");
+  const desktopHost = resolve(root, "apps/desktop/src/companion-process.ts");
+  for (const specifier of [
+    "@sigo/bots/server",
+    "@sigo/skills/server",
+    "@sigo/routines/server",
+    "@sigo/connectors/server",
+    "@sigo/model-access/server",
+    "@sigo/pi-brain-adapter",
+  ]) {
+    assert.ok(checkBoundary(root, desktopMain, specifier), `desktop main must block ${specifier}`);
+  }
+  assert.equal(checkBoundary(root, desktopHost, "@sigo/bots/server"), null);
+
+  // Web and Mobile clients cannot import pi-brain-adapter or bot server entries.
+  const mobile = resolve(root, "apps/mobile/src/home-tabs.tsx");
+  assert.ok(checkBoundary(root, web, "@sigo/pi-brain-adapter"));
+  assert.ok(checkBoundary(root, mobile, "@sigo/pi-brain-adapter"));
+  assert.ok(checkBoundary(root, web, "@sigo/bots/server"));
+  assert.equal(checkBoundary(root, web, "@sigo/bots/contract"), null);
+  assert.equal(checkBoundary(root, web, "@sigo/bots/headless"), null);
+});
