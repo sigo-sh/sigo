@@ -1,4 +1,3 @@
-import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { expect, type Page } from "@playwright/test";
@@ -6,18 +5,10 @@ import { Miniflare } from "miniflare";
 
 import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "../../apps/relay/test/fake-github.ts";
 import { startService, type TestService } from "../../apps/relay/test/service.ts";
+import { relayPort } from "./relay-port.ts";
 import { webAssetConfig } from "./web-assets-config.ts";
 
 // Browser fixture for account routes: standalone hosted Web site + local Worker (Account Service), with a fake GitHub instead of real OAuth.
-
-async function freePort() {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  if (!address || typeof address === "string") throw new Error("No free port.");
-  return address.port;
-}
 
 /**
  * Simulate the user clicking "Authorize" or "Cancel" on GitHub's consent page. Playwright does not intercept
@@ -55,7 +46,7 @@ export async function startLocalService(options: {
   persistRoot?: string;
   declaredOrigin?: string;
 }): Promise<{ service: TestService; address: URL }> {
-  const port = await freePort();
+  const port = await relayPort();
   const address = new URL(`http://127.0.0.1:${port}`);
   const service = await startService({
     origin: options.declaredOrigin ?? address.origin,
