@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { issueLocalOwnerToken, readLocalCredential } from "@sigo/access/server";
 import {
@@ -26,7 +27,8 @@ const sockets = new Set<Socket>();
 interface FakeRecoveryCore {
   readonly socketPath: string;
   setCoreId(id: string): void;
-  setFrozen(frozen: boolean): void;
+  dropNextHello(): Promise<void>;
+  helloCount(): number;
   setTerminals(terminals: { address: string; name: string; state: "live" | "finished" }[]): void;
   closeAllConnections(): void;
   restart(): Promise<void>;
@@ -38,7 +40,8 @@ async function startFakeRecoveryCore(
   initialCoreId = "core-comp-1",
 ): Promise<FakeRecoveryCore> {
   let coreId = initialCoreId;
-  let frozen = false;
+  let hellos = 0;
+  let onDroppedHello: (() => void) | undefined;
   let terminals: { address: string; name: string; state: "live" | "finished" }[] = [
     { address: "t1", name: "shell", state: "live" },
   ];
@@ -75,13 +78,19 @@ async function startFakeRecoveryCore(
             payload = pending.subarray(0, newline);
             pending = pending.subarray(newline + 1);
           }
-          if (frozen) continue;
           const req = JSON.parse(payload.toString()) as {
             id: number;
             method: string;
             params?: Record<string, unknown>;
           };
           if (req.method === "hello") {
+            hellos += 1;
+            if (onDroppedHello) {
+              const dropped = onDroppedHello;
+              onDroppedHello = undefined;
+              dropped();
+              continue;
+            }
             const useFramed = req.params?.["framed"] === true;
             writeMessage({
               jsonrpc: "2.0",
@@ -131,8 +140,13 @@ async function startFakeRecoveryCore(
     setCoreId(next) {
       coreId = next;
     },
-    setFrozen(next) {
-      frozen = next;
+    dropNextHello() {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      onDroppedHello = resolve;
+      return promise;
+    },
+    helloCount() {
+      return hellos;
     },
     setTerminals(next) {
       terminals = next;
@@ -152,17 +166,23 @@ async function startFakeRecoveryCore(
 async function ownerApi(stateDirectory: string, started: Companion) {
   const origin = `http://127.0.0.1:${started.port}`;
   const credential = readLocalCredential(stateDirectory);
-  if (!credential) throw new Error("没有本机凭据。");
+  if (!credential) throw new Error("Local owner credential is missing.");
   const redeemed = await fetch(new URL("/api/local/session", origin), {
     method: "POST",
-    headers: { Origin: origin, "Content-Type": "application/json" },
+    headers: { Origin: origin, "Content-Type": "application/json", Connection: "close" },
     body: JSON.stringify({ token: issueLocalOwnerToken(credential) }),
   });
   const cookie = redeemed.headers.getSetCookie()[0]?.split(";")[0] ?? "";
   return async (path: string, body: object = {}) => {
     const response = await fetch(new URL(path, origin), {
       method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      // Each request uses a fresh connection so the fake heartbeat clock cannot affect HTTP reuse.
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Connection: "close",
+        Cookie: cookie,
+      },
       body: JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
@@ -177,7 +197,7 @@ async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Pr
   for (;;) {
     const value = await read();
     if (done(value)) return value;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await delay(20);
   }
 }
 
@@ -193,6 +213,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await companion?.stop();
   companion = undefined;
   for (const socket of sockets) socket.destroy();
@@ -208,13 +229,12 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核，并校验参数", async () => {
-  // Use the production default probe timeout (not shortened to 120 ms like other tests): this test does not
-  // rely on probe timeouts to advance, and a shortened timeout would falsely treat normal fake-core replies
-  // as unreachable under load. The heartbeat interval remains 90 ms so heartbeats still run before suspend.
-  // If heartbeats were not paused during suspend, a swallowed probe would be shared by the wake re-check,
-  // timing out and reconnecting to bump the generation, which fails the generation assertion below.
-  vi.stubEnv("SIGO_CORE_PROBE_TIMEOUT_MS", undefined);
+test("POST /api/core/power replaces a pre-suspend probe with one wake recheck", async () => {
+  const heartbeatMs = 90;
+  const probeTimeoutMs = 2_000;
+  vi.stubEnv("SIGO_CORE_IDLE_HEARTBEAT_MS", String(heartbeatMs));
+  vi.stubEnv("SIGO_CORE_PROBE_TIMEOUT_MS", String(probeTimeoutMs));
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const socketPath = join(root, "core.sock");
   const core = await startFakeRecoveryCore(socketPath, "core-power-comp");
   vi.stubEnv("HC_SOCKET", socketPath);
@@ -233,29 +253,43 @@ test("POST /api/core/power 支持休眠暂停不计失败与唤醒立即复核�
   expect(first.status).toBe(200);
   const initialGen = terminalDirectorySchema.parse(first.body).coreStatus?.generation ?? 0;
   expect(initialGen).toBeGreaterThanOrEqual(1);
+  const initialHellos = core.helloCount();
 
-  // After reporting suspend, do not mark core unreachable even if frozen across multiple heartbeat rounds.
+  // An idle probe has reached the core, but its reply is lost when the machine goes to sleep.
+  const droppedHello = core.dropNextHello();
+  await vi.advanceTimersByTimeAsync(heartbeatMs);
+  await droppedHello;
+
   const suspended = await api(CORE_POWER_PATH, { event: "suspend", at: Date.now() });
   expect(suspended.status).toBe(200);
   expect(corePowerReplySchema.parse(suspended.body)).toEqual({ ok: true, state: "suspended" });
-  core.setFrozen(true);
-  await new Promise((resolve) => setTimeout(resolve, 260));
+  // Cross multiple idle intervals while paused, stopping just before the old probe deadline.
+  await vi.advanceTimersByTimeAsync(probeTimeoutMs - 1);
 
-  // Inspect only entries after power_suspend: slice by log order, not wall clock.
-  const log = coreLogSchema.parse((await api(CORE_LOG_PATH)).body).entries;
+  const readLog = async () => coreLogSchema.parse((await api(CORE_LOG_PATH)).body).entries;
+  const log = await readLog();
   const suspendedAt = log.findIndex((entry) => entry.code === "power_suspend");
   expect(suspendedAt).toBeGreaterThanOrEqual(0);
   expect(log.slice(suspendedAt).filter((entry) => entry.kind === "unreachable")).toEqual([]);
+  expect(core.helloCount()).toBe(initialHellos + 1);
 
-  // Unfreeze before wake: resume proactively re-verifies immediately and preserves the same generation.
-  core.setFrozen(false);
-  const resumed = await api(CORE_POWER_PATH, { event: "resume", at: Date.now() });
+  const resuming = api(CORE_POWER_PATH, { event: "resume", at: Date.now() });
+  // Observe wake dispatch before allowing the old handshake deadline to elapse.
+  await until(readLog, (entries) => entries.some((entry) => entry.code === "power_resume"));
+  await vi.advanceTimersByTimeAsync(1);
+  const resumed = await resuming;
   expect(resumed.status).toBe(200);
   expect(corePowerReplySchema.parse(resumed.body)).toEqual({ ok: true, state: "probing" });
 
+  const wakeLog = (await readLog()).slice(suspendedAt);
   const afterResume = await api("/api/terminals");
   expect(afterResume.status).toBe(200);
   expect(terminalDirectorySchema.parse(afterResume.body).coreStatus?.generation).toBe(initialGen);
+  expect(core.helloCount()).toBe(initialHellos + 2);
+  expect(wakeLog.filter((entry) => entry.kind === "unreachable")).toEqual([]);
+  expect(wakeLog.filter((entry) => entry.stage === "heartbeat" && entry.outcome === "ok")).toEqual([
+    expect.objectContaining({ generation: initialGen }),
+  ]);
 });
 
 test("core 关闭与重启后自动恢复推进代次，连接日志结构化记录阶段与结果", async () => {

@@ -217,7 +217,12 @@ export class CoreRpcSession {
   #paused = false;
   #waitingDrain = false;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
-  #probing: Promise<{ coreId: string; coreName: string | null }> | undefined;
+  #probing:
+    | {
+        controller: AbortController;
+        result: Promise<{ coreId: string; coreName: string | null }>;
+      }
+    | undefined;
   #resolveClosed!: (error: CoreSessionError) => void;
 
   private constructor(init: {
@@ -783,6 +788,7 @@ export class CoreRpcSession {
     if (this.#state !== "open") return;
     this.#paused = true;
     this.#clearIdleTimer();
+    this.#cancelProbe();
   }
 
   /**
@@ -821,17 +827,26 @@ export class CoreRpcSession {
         }),
       );
     }
-    if (this.#probing) return this.#probing;
+    if (this.#paused) {
+      return Promise.reject(
+        new CoreSessionError("heartbeat", "aborted", {
+          message: "Core heartbeat is paused.",
+        }),
+      );
+    }
+    if (this.#probing) return this.#probing.result;
 
+    const controller = new AbortController();
+    const probeSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
     const startedAt = Date.now();
-    const run = probeCoreAlive(this.path, {
+    const result = probeCoreAlive(this.path, {
       expectedCoreId: this.coreId,
       timeoutMs: this.#probeTimeoutMs,
-      ...(signal && { signal }),
+      signal: probeSignal,
     })
       .then((result) => {
         const durationMs = Date.now() - startedAt;
-        if (this.#state === "open") {
+        if (this.#state === "open" && !probeSignal.aborted) {
           this.#lastActivityAt = Date.now();
           this.#emitHeartbeat({
             trigger,
@@ -845,7 +860,7 @@ export class CoreRpcSession {
       })
       .catch((error: unknown) => {
         const durationMs = Date.now() - startedAt;
-        if (signal?.aborted) throw error;
+        if (probeSignal.aborted) throw error;
         if (error instanceof CoreIdentityChangedError) {
           this.#emitHeartbeat({
             trigger,
@@ -875,11 +890,18 @@ export class CoreRpcSession {
         throw error;
       })
       .finally(() => {
-        if (this.#probing === run) this.#probing = undefined;
+        if (this.#probing?.controller === controller) this.#probing = undefined;
       });
 
-    this.#probing = run;
-    return run;
+    this.#probing = { controller, result };
+    return result;
+  }
+
+  #cancelProbe(): void {
+    const probe = this.#probing;
+    // Detach before aborting so wake starts a fresh probe even if the old promise has not settled.
+    this.#probing = undefined;
+    probe?.controller.abort();
   }
 
   /** Closes the session proactively (idempotent). */
@@ -1119,6 +1141,7 @@ export class CoreRpcSession {
     this.#state = "closed";
     this.#waitingDrain = false;
     this.#clearIdleTimer();
+    this.#cancelProbe();
     this.#socket.off("data", this.#onData);
     this.#socket.off("drain", this.#onSocketDrain);
     this.#socket.off("error", this.#onSocketError);

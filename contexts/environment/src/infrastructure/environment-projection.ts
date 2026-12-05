@@ -1137,7 +1137,7 @@ export class EnvironmentProjection {
       // Event channel idle for too long: verify core is still alive via unified active probe; if probing fails, probeNow terminates the session into true disconnect handling.
       void session
         .probeNow("manual")
-        .then(() => {
+        .finally(() => {
           if (
             !this.#closed &&
             this.#cores.get(core.path) === core &&
@@ -1148,7 +1148,7 @@ export class EnvironmentProjection {
           }
         })
         .catch(() => {
-          // Failed probeNow closes the session automatically and triggers LocalCoreSessionManager disconnect & reconnect.
+          // A failed probe closes the session. A probe canceled by suspend leaves it open for resubscribe.
         });
       return;
     }
