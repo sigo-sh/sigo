@@ -14,8 +14,8 @@ import { listInstances, type DevInstance } from "./instances.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
 
 // `pnpm dev:open` / `pnpm dev:api`: Local owner access to the running dev instance in the current worktree.
-// Dev instance Companions restart frequently, invalidating browser cookies; this signs a fresh one-time token from the
-// local credential in the state directory so agents do not hand-craft HMACs or guess cookies.
+// Signs a fresh one-time token from the local credential in the state directory so browsers without a cookie
+// (or agents) can authenticate without hand-crafting HMACs or guessing cookies.
 // `--print` prints the URL only for manual copying or script consumption.
 
 const STATE_DIRECTORY = join(repositoryRoot, ".scratch/dev/state");

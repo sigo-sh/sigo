@@ -139,7 +139,7 @@ Local-owner credential ([ADR-0014](../adr/0014-one-environment-service-per-compu
 | `origin` | Loopback workbench origin `http://127.0.0.1:<port>` used by `sigo open`                                                                                             |
 
 - Treated as a secret (`0600` file inside `0700` state dir). One-time tokens (`<expiryMs>.<nonce>.<hmac>`, 5-min TTL) are not persisted; exchanged cookies (`<nonce>.<hmac>`) live only in browser cookies and invalidate when `secret` rotates.
-- `pnpm dev` keeps state in `.scratch/dev/state` (gitignored); `--dev-core` keeps shared dev core state and instance registrations (`instances/<pid>.json`) under `~/.sigo-dev` (overridable via `SIGO_DEV_HOME`).
+- `pnpm dev` keeps state in `.scratch/dev/state` (gitignored) and persists a per-worktree `dev-local-secret` (`0600`, 43-char base64url) so browser local-owner cookies survive `pnpm dev` restarts; delete `.scratch/dev/state/dev-local-secret` to rotate it. `--dev-core` keeps shared dev core state and instance registrations (`instances/<pid>.json`) under `~/.sigo-dev` (overridable via `SIGO_DEV_HOME`).
 
 ## Browser Storage
 

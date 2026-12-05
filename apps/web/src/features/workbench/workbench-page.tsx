@@ -32,6 +32,7 @@ import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.
 import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
 import { NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
+import { devInstance } from "../environment/dev-instance.ts";
 import { browserDeviceLabel } from "../environment/device-label.ts";
 import { computerClient, environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
@@ -767,8 +768,9 @@ function ComputerMain({
               <Alert>
                 <AlertDescription>
                   This page&apos;s local credential is no longer valid (Companion restarted, or the
-                  one-time token in the URL was already used). Run sigo open on this computer to
-                  open a fresh URL.
+                  one-time token in the URL was already used). Run{" "}
+                  {devInstance ? "pnpm dev:open" : "sigo open"} on this computer to open a fresh
+                  URL.
                 </AlertDescription>
               </Alert>
             </CardContent>

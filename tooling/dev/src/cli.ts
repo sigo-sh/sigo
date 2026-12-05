@@ -1,5 +1,4 @@
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, join } from "node:path";
@@ -17,6 +16,7 @@ import {
   type DevHome,
 } from "./dev-core.ts";
 import { buildDesktop, startDevDesktop } from "./dev-desktop.ts";
+import { loadOrCreateDevSecret } from "./dev-secret.ts";
 import { registerInstance } from "./instances.ts";
 import { startViteDev } from "./vite-dev.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
@@ -155,7 +155,7 @@ async function main(): Promise<number> {
       coreSocket: core.socket,
       port: 0,
       pageOrigins,
-      localSecret: randomBytes(32).toString("base64url"),
+      localSecret: loadOrCreateDevSecret(stateDirectory),
       webAssets: join(repositoryRoot, "apps/web/dist"),
     });
     cleanups.push(() => companion.stop());
