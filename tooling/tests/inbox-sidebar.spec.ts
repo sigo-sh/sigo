@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { SHOWN } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { writeProbeSpaces } from "./space-switch-probe-layout.ts";
@@ -283,10 +284,10 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     let currentIndex = order.findIndex(({ address }) => address === askA);
     for (let press = 0; process.platform === "darwin" && press < 3; press++) {
       const shown = order[currentIndex]!.address;
-      const output = page.locator(`[data-scene-address="${shown}"]:visible`);
-      await output.focus();
-      await expect(output).toBeFocused();
-      await output.press("Enter");
+      const output = page.locator(`[data-scene-address="${shown}"]${SHOWN}`);
+      // A standalone page can already have focused its input by the time the scene appears.
+      // Enter input through the rendered pane and assert the focus Cmd+J actually needs.
+      await output.locator("canvas").click();
       await expect(output.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
