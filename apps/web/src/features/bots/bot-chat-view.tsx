@@ -5,6 +5,7 @@ import {
   type BotDecisionAnswer,
   type BotDecisionCardView,
   type BotDocumentKind,
+  type BotProofMedia,
   type BotTerminalRef,
 } from "@sigo/bots/contract";
 import { applySlashSkillSelection, slashSuggestionsForDraft } from "@sigo/skills/headless";
@@ -34,13 +35,20 @@ import {
 } from "../../ui/index.ts";
 import { ConnectServicesCardBody } from "../connectors/connect-services-card-body.tsx";
 import { ConnectedServicesSection } from "../connectors/connected-services-section.tsx";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useBotSkills } from "../skills/skills-api.ts";
 import { SlashSkillMenu } from "../skills/slash-skill-menu.tsx";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { BotHomePanel } from "./bot-home-panel.tsx";
+import {
+  BotProofDiffDialog,
+  BotProofMediaDialog,
+  type ProofDiffViewerData,
+} from "./bot-proof-viewers.tsx";
 import { useBotConversation } from "./bots-api.ts";
+import { launchAuthenticatedPreview } from "./live-preview-launch.ts";
 
 function DelegatedAnswerEntryRow({
   entry,
@@ -255,8 +263,28 @@ export function BotChatView({
   leading: ReactNode;
 }) {
   const navigate = useNavigate();
+  const desktopBridge = useDesktopBridge();
   const [homeOpen, setHomeOpen] = useState(false);
   const [replyingToCard, setReplyingToCard] = useState<BotDecisionCardView | null>(null);
+  const [diffViewer, setDiffViewer] = useState<
+    | {
+        readonly proofId: string;
+        readonly initialFilePath?: string | undefined;
+        readonly data?: ProofDiffViewerData | undefined;
+        readonly loading: boolean;
+        readonly error?: string | undefined;
+      }
+    | undefined
+  >(undefined);
+  const [mediaViewer, setMediaViewer] = useState<
+    | {
+        readonly title: string;
+        readonly media: readonly BotProofMedia[];
+        readonly initialMediaId?: string | undefined;
+      }
+    | undefined
+  >(undefined);
+  const [previewBusyProofId, setPreviewBusyProofId] = useState<string | null>(null);
   const [composerDraft, setComposerDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow();
@@ -277,10 +305,13 @@ export function BotChatView({
     replyDecision,
     correctDelegated,
     updatePolicy,
+    openPreview,
+    fetchProofDiff,
   } = useBotConversation(environmentId, botId);
 
-  const { bot, items, documents, tasks, decisionCards, activeTurn, deleted } = view;
+  const { bot, items, documents, tasks, decisionCards, proofs, activeTurn, deleted } = view;
   const cardsById = new Map(decisionCards.map((card) => [card.id, card]));
+  const proofsById = new Map(proofs.map((proof) => [proof.id, proof]));
 
   // Sync multi-device read boundary automatically while viewing this conversation.
   const lastMarkedRef = useRef<{ botId: string; seq: number }>({ botId: "", seq: 0 });
@@ -437,7 +468,74 @@ export function BotChatView({
     const target = cards[cards.length - 1];
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.focus({ preventScroll: true });
     }
+  }
+
+  function handleOpenDiff(proofId: string, initialFilePath?: string) {
+    const cached = proofsById.get(proofId);
+    setDiffViewer({
+      proofId,
+      ...(initialFilePath !== undefined && { initialFilePath }),
+      ...(cached && {
+        data: {
+          proofId: cached.id,
+          taskNumber: cached.taskNumber,
+          title: cached.title,
+          additions: cached.additions,
+          deletions: cached.deletions,
+          totalFiles: cached.totalFiles,
+          files: cached.files,
+        },
+      }),
+      loading: true,
+    });
+    void fetchProofDiff(proofId)
+      .then((res) => {
+        setDiffViewer((current) =>
+          current?.proofId === proofId ? { ...current, data: res, loading: false } : current,
+        );
+      })
+      .catch(() => {
+        setDiffViewer((current) =>
+          current?.proofId === proofId
+            ? {
+                ...current,
+                loading: false,
+                ...(current.data === undefined && {
+                  error: "Could not load read-only diff. Please retry.",
+                }),
+              }
+            : current,
+        );
+      });
+  }
+
+  function handleOpenLivePreview(proofId: string, wake: boolean) {
+    setPreviewBusyProofId(proofId);
+    openPreview.mutate(
+      { proofId, wake },
+      {
+        onSuccess(res) {
+          setPreviewBusyProofId(null);
+          if (res.ok) {
+            void launchAuthenticatedPreview({ bridge: desktopBridge, grant: res }).catch(() => {
+              toast.error("Could not open Live Preview.");
+            });
+          } else if (res.reason === "not_previewable") {
+            toast.info(res.note ?? "This change is not previewable.");
+          } else if (res.reason === "asleep") {
+            toast.info(res.note ?? "Preview is asleep. Use Wake and preview.");
+          } else {
+            toast.error(res.note ?? "Could not open Live Preview.");
+          }
+        },
+        onError() {
+          setPreviewBusyProofId(null);
+          toast.error("Could not open Live Preview. Please try again.");
+        },
+      },
+    );
   }
 
   async function handleSaveDocument(kind: BotDocumentKind, content: string) {
@@ -563,6 +661,11 @@ export function BotChatView({
                       disabled={card.status !== "pending"}
                     />
                   ) : undefined;
+                const proofId = card.kind === "delivery" ? card.payload.proofId : undefined;
+                const deliveryMedia =
+                  card.kind === "delivery"
+                    ? (proofsById.get(proofId ?? "")?.media ?? card.payload.media)
+                    : undefined;
                 return (
                   <BotDecisionCard
                     key={item.id}
@@ -570,11 +673,26 @@ export function BotChatView({
                     currentDeviceLabel="This computer"
                     timeLabel={card.status === "pending" ? `waiting ${relTime}` : relTime}
                     pending={answerDecision.isPending}
+                    previewBusy={proofId !== undefined && previewBusyProofId === proofId}
                     onAnswer={(answer) => handleAnswerCard(card, answer)}
                     onStartReply={() => setReplyingToCard(card)}
                     onReply={(text) => replyDecision.mutate({ cardId: card.id, text })}
                     {...(terminal && { onOpenTerminal: () => handleOpenTerminal(terminal) })}
                     {...(settingContent !== undefined && { settingContent })}
+                    {...(proofId && {
+                      onOpenPreview: () => handleOpenLivePreview(proofId, false),
+                      onWakePreview: () => handleOpenLivePreview(proofId, true),
+                      onOpenFileDiff: (filePath) => handleOpenDiff(proofId, filePath),
+                    })}
+                    {...(deliveryMedia &&
+                      deliveryMedia.length > 0 && {
+                        onOpenMedia: (mediaId) =>
+                          setMediaViewer({
+                            title: card.payload.title,
+                            media: deliveryMedia,
+                            initialMediaId: mediaId,
+                          }),
+                      })}
                   />
                 );
               }
@@ -720,6 +838,8 @@ export function BotChatView({
           environmentId={environmentId}
           bot={bot}
           tasks={tasks}
+          decisionCards={decisionCards}
+          proofs={proofs}
           documents={documents}
           savingDocument={saveDocument.isPending}
           updatingBot={updateBot.isPending}
@@ -727,6 +847,11 @@ export function BotChatView({
           deletingBot={deleteBot.isPending}
           onClose={() => setHomeOpen(false)}
           onSelectTask={handleSelectTask}
+          onOpenProofDiff={(proof) => handleOpenDiff(proof.id)}
+          onOpenProofMedia={(proof) => setMediaViewer({ title: proof.title, media: proof.media })}
+          onOpenProofPreview={(proof) =>
+            handleOpenLivePreview(proof.id, proof.preview.state === "asleep")
+          }
           onSaveDocument={handleSaveDocument}
           onTogglePause={handleTogglePause}
           onUpdateAutonomy={handleUpdateAutonomy}
@@ -736,6 +861,32 @@ export function BotChatView({
           }
         />
       )}
+
+      <BotProofDiffDialog
+        open={diffViewer !== undefined}
+        data={diffViewer?.data}
+        initialFilePath={diffViewer?.initialFilePath}
+        loading={diffViewer?.loading}
+        error={diffViewer?.error}
+        onRetry={
+          diffViewer
+            ? () => handleOpenDiff(diffViewer.proofId, diffViewer.initialFilePath)
+            : undefined
+        }
+        onOpenChange={(open) => {
+          if (!open) setDiffViewer(undefined);
+        }}
+      />
+
+      <BotProofMediaDialog
+        open={mediaViewer !== undefined}
+        title={mediaViewer?.title ?? ""}
+        media={mediaViewer?.media ?? []}
+        initialMediaId={mediaViewer?.initialMediaId}
+        onOpenChange={(open) => {
+          if (!open) setMediaViewer(undefined);
+        }}
+      />
     </div>
   );
 }

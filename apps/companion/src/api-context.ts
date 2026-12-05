@@ -11,6 +11,7 @@ import type { SkillService } from "@sigo/skills/server";
 import type { TerminalTarget } from "@sigo/terminals/server";
 
 import type { AccountLinker } from "./account-link.ts";
+import type { LivePreviewBroker } from "./live-preview.ts";
 import type { Onboarding } from "./onboarding.ts";
 import type { OwnerAccessOptions } from "./owner-access.ts";
 import type { WorkbenchAccess, WorkbenchOptions } from "./workbench.ts";
@@ -48,6 +49,8 @@ export interface ApiOptions extends WorkbenchOptions {
   issueTicket: OwnerAccessOptions["issueTicket"];
   /** Authoritative Bot domain service backed by `bots.sqlite`, `SOUL.md`/`MEMORY.md`, and `BrainEnginePort`. */
   bots: BotService;
+  /** Authenticated Live Preview grant & proxy broker for Delivery evidence previews (SIGO-373). */
+  livePreview: LivePreviewBroker;
   /** Authoritative Skills domain service (`SKILL.md`, Official skills, workspace discovery, taint lineage). */
   skills: SkillService;
   /** External Connectors service (`conn_*` tables, envelope-encrypted credentials, per-Bot grants, frozen MCP manifests). */

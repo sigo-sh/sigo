@@ -7,11 +7,14 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  CircleDashed,
   FileText,
   HelpCircle,
   Lock,
+  MonitorOff,
   Moon,
   Package,
+  Play,
   Reply,
   ShieldAlert,
   SlidersHorizontal,
@@ -38,8 +41,16 @@ export interface BotDecisionCardProps {
   readonly onReply?: ((text: string) => void) | undefined;
   /** Optional external reply button handler (for example, focusing the chat composer with quote context). */
   readonly onStartReply?: (() => void) | undefined;
-  /** Optional Live preview click handler (Stage 4 Delivery evidence). */
+  /** Optional Live preview click handler (Ready state). */
   readonly onOpenPreview?: (() => void) | undefined;
+  /** Optional Live preview wake handler (Hibernated / asleep state `"Wake and preview"`). */
+  readonly onWakePreview?: (() => void) | undefined;
+  /** Disables the Live preview button while opening or waking. */
+  readonly previewBusy?: boolean | undefined;
+  /** Clickable change list handler opening Sigo's read-only diff view (optional filePath). */
+  readonly onOpenFileDiff?: ((filePath?: string) => void) | undefined;
+  /** Clickable QA screenshot or recording thumbnail handler. */
+  readonly onOpenMedia?: ((mediaId: string) => void) | undefined;
   /** Optional rich interactive body for `setting` cards (Connect services, Automations, Repo binding). */
   readonly settingContent?: ReactNode | undefined;
   readonly className?: string | undefined;
@@ -117,6 +128,10 @@ export function BotDecisionCard({
   onReply,
   onStartReply,
   onOpenPreview,
+  onWakePreview,
+  previewBusy = false,
+  onOpenFileDiff,
+  onOpenMedia,
   settingContent,
   className,
 }: BotDecisionCardProps) {
@@ -209,6 +224,16 @@ export function BotDecisionCard({
     }
   }
 
+  function handleDeliveryApproveKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    // Decision 0050 / merge_main Guardrail: Approve merge requires explicit click or Cmd+Enter; bare Enter never approves.
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if ((event.metaKey || event.ctrlKey) && !disabled) {
+        onAnswer?.({ decision: "approve_merge" });
+      }
+    }
+  }
+
   const hasTerminal =
     onOpenTerminal !== undefined &&
     (card.kind === "guardrail" ||
@@ -231,7 +256,9 @@ export function BotDecisionCard({
       data-task-id={card.taskId}
       data-kind={card.kind}
       data-state={visualState}
-      tabIndex={card.kind === "guardrail" && !disabled ? 0 : undefined}
+      tabIndex={
+        (card.kind === "guardrail" || card.kind === "delivery") && !disabled ? 0 : undefined
+      }
       onKeyDown={handleCardKeyDown}
       aria-label={`${kindLabel}${taskLabel ? ` ${taskLabel}` : ""} ${card.payload.title}`}
       className={cn(
@@ -384,7 +411,7 @@ export function BotDecisionCard({
         </>
       )}
 
-      {/* Delivery body (extensible seam for SIGO-373) */}
+      {/* Delivery body (Decision 0050 & BotDecisionCard.dc.html) */}
       {card.kind === "delivery" && (
         <>
           {card.payload.summary.length > 0 && (
@@ -411,14 +438,25 @@ export function BotDecisionCard({
               </h4>
               {card.payload.criteria.map((criterion) => (
                 <div key={criterion.id} className="flex items-start gap-2">
-                  <CheckCircle2
-                    aria-label={criterion.status === "verified" ? "Met" : "Unverified"}
-                    role="img"
-                    className={cn(
-                      "mt-0.5 size-3.5 flex-none",
-                      criterion.status === "verified" ? "text-status-done" : "text-fg-subtle",
-                    )}
-                  />
+                  {criterion.status === "verified" ? (
+                    <CheckCircle2
+                      aria-label="Met"
+                      role="img"
+                      className="mt-0.5 size-3.5 flex-none text-status-done"
+                    />
+                  ) : criterion.status === "failed" ? (
+                    <AlertTriangle
+                      aria-label="Failed"
+                      role="img"
+                      className="mt-0.5 size-3.5 flex-none text-danger"
+                    />
+                  ) : (
+                    <CircleDashed
+                      aria-label="Unverified"
+                      role="img"
+                      className="mt-0.5 size-3.5 flex-none text-fg-subtle"
+                    />
+                  )}
                   <span className="min-w-0 flex-1">{criterion.text}</span>
                   {criterion.note && (
                     <span className="flex-none text-label text-fg-subtle">{criterion.note}</span>
@@ -446,40 +484,172 @@ export function BotDecisionCard({
               ))}
             </section>
           )}
+          {card.payload.media && card.payload.media.length > 0 && (
+            <section
+              aria-label="QA screenshots and recordings"
+              data-slot="decision-media-grid"
+              className="flex gap-2"
+            >
+              {card.payload.media.slice(0, 3).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={item.label}
+                  data-slot="decision-media-item"
+                  data-media-id={item.id}
+                  onClick={() => onOpenMedia?.(item.id)}
+                  className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 border-0 bg-transparent p-0 text-left text-inherit outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "relative flex h-21 w-full flex-col gap-1.25 overflow-hidden rounded-inner bg-surface-card-dim p-2 ring-1 ring-line-hair",
+                      isStale && "saturate-0",
+                    )}
+                  >
+                    {item.kind === "screenshot" && (item.dataUrl || item.assetPath) ? (
+                      <img
+                        src={item.dataUrl ?? item.assetPath}
+                        alt=""
+                        className="absolute inset-0 size-full object-cover"
+                      />
+                    ) : (
+                      <>
+                        <span className="h-1.5 w-2/5 rounded-capsule bg-fill-strong" />
+                        <span className="h-1.25 w-4/5 rounded-capsule bg-fill-regular" />
+                        <span className="h-1.25 w-3/5 rounded-capsule bg-fill-regular" />
+                        <span className="mt-auto h-3.5 w-1/2 rounded-inner bg-accent-dim" />
+                      </>
+                    )}
+                    {item.kind === "recording" && (
+                      <span className="absolute inset-0 m-auto grid size-7 place-items-center rounded-capsule bg-fill-strong text-fg">
+                        <Play aria-hidden="true" className="size-3 fill-current" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="truncate text-label text-fg-subtle">{item.label}</span>
+                </button>
+              ))}
+            </section>
+          )}
           {card.payload.previewState && (
             <section
               aria-label="Live preview"
+              data-slot="decision-live-preview"
+              data-preview-state={card.payload.previewState}
               className="flex items-center gap-2.5 rounded-inner bg-surface-card-dim px-2.5 py-2 ring-1 ring-line-hair"
             >
               {card.payload.previewState === "asleep" ? (
                 <Moon aria-hidden="true" className="size-3.5 flex-none text-fg-muted" />
+              ) : card.payload.previewState === "unavailable" ? (
+                <MonitorOff aria-hidden="true" className="size-3.5 flex-none text-fg-subtle" />
               ) : (
                 <Lock aria-hidden="true" className="size-3.5 flex-none text-fg-muted" />
               )}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">
-                  {card.payload.previewTitle ??
-                    (card.payload.previewState === "asleep"
+                  {card.payload.previewState === "unavailable"
+                    ? "Not previewable"
+                    : card.payload.previewState === "asleep"
                       ? "Preview asleep"
-                      : card.payload.previewState === "unavailable"
-                        ? "Not previewable"
-                        : "Live preview")}
+                      : (card.payload.previewTitle ?? "Live preview")}
                 </span>
-                {card.payload.previewNote && (
-                  <span className="text-label text-fg-subtle">{card.payload.previewNote}</span>
-                )}
+                <span className="text-label text-fg-subtle">
+                  {card.payload.previewNote ??
+                    (card.payload.previewState === "unavailable"
+                      ? "No runnable web service for this change"
+                      : card.payload.previewState === "asleep"
+                        ? "Environment idle; wakes on demand"
+                        : "End-to-end encrypted, opens only on your trusted devices")}
+                </span>
               </span>
-              {card.payload.previewState !== "unavailable" && (
+              {card.payload.previewState === "ready" && (
                 <button
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || previewBusy}
+                  data-slot="decision-open-preview"
                   onClick={onOpenPreview}
                   className={cn(
                     BTN_BASE,
                     "bg-surface-popover font-medium text-fg shadow-rest ring-1 ring-line-hair hover:bg-fill-hover",
                   )}
                 >
-                  {card.payload.previewState === "asleep" ? "Wake and preview" : "Open preview"}
+                  {previewBusy ? "Opening…" : "Open preview"}
+                </button>
+              )}
+              {card.payload.previewState === "asleep" && (
+                <button
+                  type="button"
+                  disabled={disabled || previewBusy}
+                  data-slot="decision-wake-preview"
+                  onClick={onWakePreview ?? onOpenPreview}
+                  className={cn(
+                    BTN_BASE,
+                    "bg-surface-popover font-medium text-fg shadow-rest ring-1 ring-line-hair hover:bg-fill-hover",
+                  )}
+                >
+                  {previewBusy ? "Waking…" : "Wake and preview"}
+                </button>
+              )}
+            </section>
+          )}
+          {card.payload.files && card.payload.files.length > 0 && (
+            <section
+              aria-label="Changes"
+              data-slot="decision-changes"
+              className="flex flex-col gap-1.5"
+            >
+              <h4 className="m-0 text-label font-semibold text-fg-muted">
+                Changes{" "}
+                <span className="font-normal text-fg-subtle">
+                  {card.payload.totalFiles ?? card.payload.files.length}{" "}
+                  {(card.payload.totalFiles ?? card.payload.files.length) === 1 ? "file" : "files"}
+                </span>
+              </h4>
+              <div className="flex flex-col">
+                {card.payload.files.slice(0, 3).map((file) => (
+                  <button
+                    key={file.path}
+                    type="button"
+                    data-slot="decision-change-file"
+                    data-file-path={file.path}
+                    onClick={() => onOpenFileDiff?.(file.path)}
+                    className="flex min-h-6.5 w-full cursor-pointer items-center gap-2 rounded-inner border-0 bg-transparent px-0.5 text-left font-mono text-caption text-fg-muted transition-colors outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-fg-muted">{file.path}</span>
+                    {file.binary ? (
+                      <span className="flex-none text-caption text-fg-subtle">binary</span>
+                    ) : (
+                      <>
+                        {file.oversized && (
+                          <span className="flex-none text-caption text-fg-subtle">oversized</span>
+                        )}
+                        <span className="flex-none text-fg-diff-added">+{file.add}</span>
+                        <span className="flex-none text-fg-diff-removed">−{file.del}</span>
+                      </>
+                    )}
+                  </button>
+                ))}
+              </div>
+              {(card.payload.totalFiles ?? card.payload.files.length) >
+                Math.min(3, card.payload.files.length) && (
+                <button
+                  type="button"
+                  data-slot="decision-changes-more"
+                  onClick={() => onOpenFileDiff?.(undefined)}
+                  className={cn(
+                    "inline-flex min-h-6.5 cursor-pointer items-center self-start border-0 bg-transparent px-0.5 text-label font-normal outline-none hover:underline focus-visible:ring-2 focus-visible:ring-line-focus",
+                    isStale ? "text-fg-subtle" : "text-accent",
+                  )}
+                >
+                  {(card.payload.totalFiles ?? card.payload.files.length) -
+                    Math.min(3, card.payload.files.length)}{" "}
+                  more{" "}
+                  {(card.payload.totalFiles ?? card.payload.files.length) -
+                    Math.min(3, card.payload.files.length) ===
+                  1
+                    ? "file"
+                    : "files"}
                 </button>
               )}
             </section>
@@ -694,6 +864,7 @@ export function BotDecisionCard({
                 disabled={disabled}
                 data-slot="decision-approve-merge"
                 aria-keyshortcuts="Meta+Enter"
+                onKeyDown={handleDeliveryApproveKeyDown}
                 onClick={() => onAnswer?.({ decision: "approve_merge" })}
                 className={cn(
                   BTN_BASE,

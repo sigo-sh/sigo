@@ -4,9 +4,11 @@ import {
   createBot,
   deleteBot,
   getBot,
+  getProofDiff,
   listBotInbox,
   listBots,
   markBotRead,
+  openLivePreview,
   replyDecisionCard,
   saveBotDocument,
   sendBotMessage,
@@ -14,6 +16,7 @@ import {
   updateBot,
   updateBotPolicy,
   updateBotTask,
+  wakeLivePreview,
   type BotApiTransport,
 } from "@sigo/bots/client";
 import type {
@@ -345,7 +348,48 @@ export function useBotInboxActions() {
     },
   });
 
-  return { markTaskRead, answerCard, replyCard };
+  const openPreview = useMutation({
+    mutationFn: ({
+      environmentId,
+      botId,
+      proofId,
+      wake,
+    }: {
+      environmentId: string;
+      botId: string;
+      proofId: string;
+      wake?: boolean | undefined;
+    }) => {
+      const client = computerClient(workbench, environmentId);
+      const transport = createWebBotTransport(client);
+      return wake
+        ? wakeLivePreview(transport, botId, proofId)
+        : openLivePreview(transport, { botId, proofId });
+    },
+    onSuccess(_res, vars) {
+      if (vars.wake) {
+        const client = computerClient(workbench, vars.environmentId);
+        void queryClient.invalidateQueries({ queryKey: botDetailQueryKey(client, vars.botId) });
+        void queryClient.invalidateQueries({ queryKey: botInboxQueryKey(client) });
+      }
+    },
+  });
+
+  const fetchProofDiff = (input: {
+    environmentId: string;
+    botId: string;
+    proofId: string;
+    filePath?: string | undefined;
+  }) => {
+    const client = computerClient(workbench, input.environmentId);
+    return getProofDiff(createWebBotTransport(client), {
+      botId: input.botId,
+      proofId: input.proofId,
+      ...(input.filePath !== undefined && { filePath: input.filePath }),
+    });
+  };
+
+  return { markTaskRead, answerCard, replyCard, openPreview, fetchProofDiff };
 }
 
 /** Create a new Bot on the target computer and update its Bots list cache immediately. */
@@ -365,6 +409,7 @@ export function useCreateBotMutation(environmentId: string) {
         tasks: [],
         decisionCards: [],
         delegatedAnswers: [],
+        proofs: [],
         activeTurn: null,
       };
       queryClient.setQueryData(botDetailQueryKey(client, created.bot.id), detail);
@@ -620,6 +665,31 @@ export function useBotConversation(environmentId: string, botId: string) {
     },
   });
 
+  const openPreviewMutation = useMutation({
+    mutationFn: ({
+      proofId,
+      wake,
+    }: {
+      readonly proofId: string;
+      readonly wake?: boolean | undefined;
+    }) =>
+      wake
+        ? wakeLivePreview(transport, botId, proofId)
+        : openLivePreview(transport, { botId, proofId }),
+    onSuccess(_res, vars) {
+      if (vars.wake) {
+        void queryClient.invalidateQueries({ queryKey: detailKey });
+      }
+    },
+  });
+
+  const fetchProofDiff = (proofId: string, filePath?: string) =>
+    getProofDiff(transport, {
+      botId,
+      proofId,
+      ...(filePath !== undefined && { filePath }),
+    });
+
   return {
     view,
     isLoading: query.isPending && !streamState,
@@ -634,5 +704,7 @@ export function useBotConversation(environmentId: string, botId: string) {
     correctDelegated: correctDelegatedMutation,
     updateTask: updateTaskMutation,
     updatePolicy: updatePolicyMutation,
+    openPreview: openPreviewMutation,
+    fetchProofDiff,
   };
 }

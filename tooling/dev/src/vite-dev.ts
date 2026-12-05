@@ -91,6 +91,10 @@ export async function startViteDev(options: ViteDevOptions): Promise<ViteDevServ
             });
           },
         },
+        "/preview": {
+          target: options.companionOrigin,
+          changeOrigin: true,
+        },
       },
     },
   });

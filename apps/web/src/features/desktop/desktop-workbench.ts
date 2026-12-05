@@ -72,6 +72,10 @@ export interface DesktopWorkbench {
   loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
   /** Invoked when the launch-at-login setting changes automatically with the Account; returns an unsubscribe function. */
   onLoginItemChange(listener: () => void): () => void;
+  /** Authenticated Live Preview window (Decision 0050): opens an isolated separate BrowserWindow with a one-time Companion grant. */
+  livePreview?: {
+    open(input: { readonly title: string; readonly grantToken: string }): Promise<void>;
+  };
   /** Invoked when the main-process Account state changes; returns an unsubscribe function. */
   onAccountChange(listener: () => void): () => void;
 }

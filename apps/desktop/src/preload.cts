@@ -89,6 +89,11 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     electron.ipcRenderer.on("login-item-changed", notify);
     return () => electron.ipcRenderer.off("login-item-changed", notify);
   },
+  // Authenticated Live Preview: opens a separate isolated BrowserWindow redeeming a one-time Companion grant (Decision 0050).
+  livePreview: {
+    open: (input: { title: string; grantToken: string }): Promise<void> =>
+      electron.ipcRenderer.invoke("desktop-open-live-preview", input),
+  },
   onAccountChange: (listener: () => void): (() => void) => {
     const notify = () => listener();
     electron.ipcRenderer.on("account-changed", notify);

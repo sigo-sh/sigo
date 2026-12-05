@@ -37,6 +37,11 @@ export {
 } from "./domain/guardrails.ts";
 export { createBotFileStore, type BotFileStore } from "./infrastructure/bot-file-store.ts";
 export {
+  createBotProofStore,
+  type BotProofStore,
+  type InsertDeliveryProofInput,
+} from "./infrastructure/bot-proof-store.ts";
+export {
   createBotStore,
   type BotStore,
   type BotTurnRecord,
@@ -51,4 +56,9 @@ export {
   type InsertDelegatedAnswerInput,
   type InsertRunStoreInput,
 } from "./infrastructure/bot-task-store.ts";
+export {
+  captureWorktreeDiff,
+  type CaptureWorktreeDiffOptions,
+  type CapturedWorktreeDiff,
+} from "./infrastructure/git-diff-capture.ts";
 export { BOT_MIGRATIONS } from "./infrastructure/migrations.ts";

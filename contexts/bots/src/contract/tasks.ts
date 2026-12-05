@@ -388,10 +388,12 @@ export const errorDecisionAnswerSchema: z.ZodType<ErrorDecisionAnswer> = z.discr
   ],
 );
 
-/** Extensible Delivery payload schema reserved for Stage 4 Proof & Delivery (SIGO-373). */
+/** Delivery payload rendered on the `Delivery` `DecisionCard` (SIGO-373, Decision 0050). */
 export interface DeliveryDecisionPayload {
+  readonly proofId?: string | undefined;
   readonly taskId?: string | undefined;
   readonly taskNumber?: number | undefined;
+  readonly runId?: string | undefined;
   readonly title: string;
   readonly elapsedLabel?: string | undefined;
   readonly additions?: number | undefined;
@@ -399,27 +401,70 @@ export interface DeliveryDecisionPayload {
   readonly summary: readonly string[];
   readonly criteria: readonly BotTaskCriterion[];
   readonly checks: readonly string[];
+  readonly media?:
+    | readonly {
+        readonly id: string;
+        readonly kind: "screenshot" | "recording";
+        readonly label: string;
+        readonly mimeType: string;
+        readonly durationLabel?: string | undefined;
+        readonly dataUrl?: string | undefined;
+        readonly assetPath?: string | undefined;
+      }[]
+    | undefined;
   readonly previewState?: "ready" | "unavailable" | "asleep" | undefined;
   readonly previewTitle?: string | undefined;
   readonly previewNote?: string | undefined;
   readonly previewUrl?: string | undefined;
   readonly files?:
-    | readonly { readonly path: string; readonly add: number; readonly del: number }[]
+    | readonly {
+        readonly path: string;
+        readonly add: number;
+        readonly del: number;
+        readonly status?:
+          | "modified"
+          | "added"
+          | "deleted"
+          | "renamed"
+          | "binary"
+          | "oversized"
+          | undefined;
+        readonly binary?: boolean | undefined;
+        readonly oversized?: boolean | undefined;
+      }[]
     | undefined;
   readonly totalFiles?: number | undefined;
+  readonly prUrl?: string | undefined;
+  readonly prLabel?: string | undefined;
   readonly terminalRef?: BotTerminalRef | undefined;
 }
 
 export const deliveryDecisionPayloadSchema: z.ZodType<DeliveryDecisionPayload> = z.object({
+  proofId: z.string().min(1).max(128).optional(),
   taskId: z.string().min(1).max(128).optional(),
   taskNumber: z.number().int().positive().optional(),
+  runId: z.string().min(1).max(128).optional(),
   title: z.string().min(1).max(200),
   elapsedLabel: z.string().max(80).optional(),
   additions: z.number().int().nonnegative().optional(),
   deletions: z.number().int().nonnegative().optional(),
   summary: z.array(z.string().min(1).max(400)).max(10),
   criteria: z.array(botTaskCriterionSchema).max(20),
-  checks: z.array(z.string().min(1).max(160)).max(10),
+  checks: z.array(z.string().min(1).max(160)).max(12),
+  media: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(128),
+        kind: z.enum(["screenshot", "recording"]),
+        label: z.string().min(1).max(160),
+        mimeType: z.string().min(1).max(120),
+        durationLabel: z.string().max(40).optional(),
+        dataUrl: z.string().max(1_500_000).optional(),
+        assetPath: z.string().max(512).optional(),
+      }),
+    )
+    .max(12)
+    .optional(),
   previewState: z.enum(["ready", "unavailable", "asleep"]).optional(),
   previewTitle: z.string().max(160).optional(),
   previewNote: z.string().max(400).optional(),
@@ -430,11 +475,18 @@ export const deliveryDecisionPayloadSchema: z.ZodType<DeliveryDecisionPayload> =
         path: z.string().min(1).max(512),
         add: z.number().int().nonnegative(),
         del: z.number().int().nonnegative(),
+        status: z
+          .enum(["modified", "added", "deleted", "renamed", "binary", "oversized"])
+          .optional(),
+        binary: z.boolean().optional(),
+        oversized: z.boolean().optional(),
       }),
     )
     .max(20)
     .optional(),
   totalFiles: z.number().int().nonnegative().optional(),
+  prUrl: z.string().max(2048).optional(),
+  prLabel: z.string().max(120).optional(),
   terminalRef: botTerminalRefSchema.optional(),
 });
 
@@ -844,13 +896,21 @@ export function formatDecisionResolvedLine(
     }
     case "delivery": {
       if (card.answer?.decision === "request_changes") {
+        const note = card.answer.note.trim();
+        if (elsewhere && actor) {
+          return {
+            text: note ? `Requested changes on ${actor}: ${note}` : `Requested changes on ${actor}`,
+            elsewhere,
+          };
+        }
         return {
-          text: elsewhere ? `Requested changes${onDevice}` : "You requested changes",
-          elsewhere,
+          text: note ? `You requested changes: ${note}` : "You requested changes",
+          elsewhere: false,
         };
       }
+      const prSuffix = card.payload.prLabel ? ` · ${card.payload.prLabel} merged to main` : "";
       return {
-        text: elsewhere ? `Approved the merge${onDevice}` : "You approved the merge",
+        text: elsewhere ? `Approved the merge${onDevice}` : `You approved the merge${prSuffix}`,
         elsewhere,
       };
     }

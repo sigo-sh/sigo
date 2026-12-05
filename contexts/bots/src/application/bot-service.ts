@@ -30,8 +30,10 @@ import {
   type BotDecisionAnswer,
   type BotDecisionCardView,
   type BotDelegatedAnswer,
+  type BotDeliveryProof,
   type BotDocument,
   type BotDocumentKind,
+  type BotLivePreviewSpec,
   type BotStreamEvent,
   type BotSummary,
   type BotTask,
@@ -48,6 +50,8 @@ import {
   type SaveBotDocumentResponse,
   type SendBotMessageRequest,
   type SendBotMessageResponse,
+  type SubmitDeliveryProofRequest,
+  type SubmitDeliveryProofResponse,
   type UpdateBotPolicyRequest,
   type UpdateBotRequest,
   type UpdateBotTaskRequest,
@@ -55,6 +59,7 @@ import {
 } from "../contract.ts";
 import { createBotDecisionKindRegistry } from "../domain/guardrails.ts";
 import type { BotFileStore } from "../infrastructure/bot-file-store.ts";
+import { createBotProofStore, type BotProofStore } from "../infrastructure/bot-proof-store.ts";
 import type { BotStore } from "../infrastructure/bot-store.ts";
 import {
   createBotTaskStore,
@@ -138,6 +143,8 @@ export interface BotService {
   readonly decisionStore: DecisionCardStore;
   /** Authoritative `bot_tasks`, `bot_runs`, and `bot_delegated_answers` store. */
   readonly taskStore: BotTaskStore;
+  /** Authoritative `bot_delivery_proofs` store. */
+  readonly proofStore: BotProofStore;
   getRevision(): number;
   listBots(): BotSummary[];
   getBot(botId: string): GetBotResponse | undefined;
@@ -168,6 +175,16 @@ export interface BotService {
   listTasks(botId?: string): BotTask[];
   listDecisionCards(botId: string): BotDecisionCardView[];
   listDelegatedAnswers(botId: string): BotDelegatedAnswer[];
+  listDeliveryProofs(botId: string, taskId?: string): BotDeliveryProof[];
+  getDeliveryProof(proofId: string): BotDeliveryProof | undefined;
+  submitDeliveryProof(input: SubmitDeliveryProofRequest): SubmitDeliveryProofResponse;
+  updateProofPreviewState(
+    botId: string,
+    proofId: string,
+    patch: Partial<BotLivePreviewSpec>,
+  ):
+    | { readonly proof: BotDeliveryProof; readonly card?: BotDecisionCardView | undefined }
+    | undefined;
   listInboxEntries(): BotTaskInboxEntry[];
   createTask(input: CreateBotTaskRequest): Promise<CreateBotTaskResponse>;
   updateTask(input: UpdateBotTaskRequest): Promise<UpdateBotTaskResponse | undefined>;
@@ -412,6 +429,7 @@ export function createBotService(options: BotServiceOptions): BotService {
     now: clock,
   });
   const taskStore = createBotTaskStore(options.store.sqlite, options.environmentId);
+  const proofStore = createBotProofStore(options.store.sqlite, options.environmentId);
   let revision = 0;
   const listeners = new Set<(event: BotStreamEvent) => void>();
   const activeTurns = new Map<string, ActiveTurnTracker>();
@@ -437,6 +455,7 @@ export function createBotService(options: BotServiceOptions): BotService {
     environmentId: options.environmentId,
     store: options.store,
     taskStore,
+    proofStore,
     decisionStore,
     ...(options.runPort !== undefined && { runPort: options.runPort }),
     now: clock,
@@ -532,6 +551,7 @@ export function createBotService(options: BotServiceOptions): BotService {
       tasks: orchestrator.listTasks(botId),
       decisionCards: orchestrator.listDecisionCards(botId),
       delegatedAnswers: orchestrator.listDelegatedAnswers(botId),
+      proofs: orchestrator.listDeliveryProofs(botId),
       activeTurn: activeTurnSnapshot(botId),
     };
   }
@@ -1165,6 +1185,7 @@ export function createBotService(options: BotServiceOptions): BotService {
     decisionRegistry,
     decisionStore,
     taskStore,
+    proofStore,
     getRevision: () => revision,
     listBots,
     getBot,
@@ -1183,6 +1204,11 @@ export function createBotService(options: BotServiceOptions): BotService {
     listTasks: (botId) => orchestrator.listTasks(botId),
     listDecisionCards: (botId) => orchestrator.listDecisionCards(botId),
     listDelegatedAnswers: (botId) => orchestrator.listDelegatedAnswers(botId),
+    listDeliveryProofs: (botId, taskId) => orchestrator.listDeliveryProofs(botId, taskId),
+    getDeliveryProof: (proofId) => orchestrator.getDeliveryProof(proofId),
+    submitDeliveryProof: (input) => orchestrator.submitDeliveryProof(input),
+    updateProofPreviewState: (botId, proofId, patch) =>
+      orchestrator.updateProofPreviewState(botId, proofId, patch),
     listInboxEntries: () => orchestrator.listInboxEntries(),
     createTask: (input) => orchestrator.createTask(input),
     updateTask: (input) => orchestrator.updateTask(input),

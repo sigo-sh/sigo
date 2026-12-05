@@ -21,7 +21,7 @@ Unified interactive DecisionCard rendered inside Bot conversations, Inbox attent
 - `question`: 1–3 quick option capsule buttons + free-text quoted reply.
 - `guardrail`: amber attention outline (`ring-status-attention-ring`), amber tint rule box (`bg-status-attention-dim`), terminal command block (`bg-surface-terminal`), and `"Open terminal"`, `"Decline with note…"`, `"Approve ⌘⏎"` actions.
 - `error` (`failed`): danger header, failure summary, `"Tried so far"` bullet list, log link, and `"Cancel task"`, `"Try another approach…"`, `"Open terminal"` actions.
-- `delivery`: review summary, acceptance criteria checklist, check chips, live preview strip (`ready` | `unavailable` | `asleep`), and `"Request changes…"`, `"Approve merge ⌘⏎"`.
+- `delivery`: review summary, acceptance criteria checklist (filled green check for met, dashed circle for unverified), check chips, clickable QA screenshots/recordings thumbnail grid, authenticated live preview strip (`ready` | `unavailable` with reason | `asleep` with `"Wake and preview"`), clickable read-only change list (`+N −M`, `binary`/`oversized` markers, `"N more files"`), and `"Request changes…"`, `"Approve merge ⌘⏎"` (guarded against bare `Enter` under the main-branch Guardrail).
 - `setting`: inline Bot configuration prompt with secondary `"Later"` and primary confirm buttons.
 
 ## States

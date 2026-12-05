@@ -2744,9 +2744,9 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "Guardrail action section uses 'Pending action' heading instead of 'Will run' to avoid exposing the internal term Run in user-facing copy; Delivery QA thumbnail grid and live preview window launch wire up in SIGO-373 and SettingsCard service picker wires up in SIGO-376/377",
-          "why": "GLOSSARY.md and ADR-0029 prohibit exposing Run in user-facing UI; Delivery evidence and Connectors land in Stage 4",
-          "ticket": "SIGO-372"
+          "what": "Guardrail action section uses 'Pending action' heading instead of 'Will run' to avoid exposing the internal term Run in user-facing copy; SettingsCard service picker wires up in SIGO-376/377",
+          "why": "GLOSSARY.md and ADR-0029 prohibit exposing Run in user-facing UI; Connectors land in SIGO-376/377",
+          "ticket": "SIGO-373"
         }
       ]
     },
@@ -2774,8 +2774,11 @@
         "preview": "ready|unavailable|asleep"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
+      "target": {
+        "component": "apps/web/src/ui/bot-decision-card.tsx#BotDecisionCard"
+      },
+      "fixture": "gallery:bot-decision-card",
+      "status": "implemented",
       "deviations": []
     },
     {
@@ -2866,13 +2869,13 @@
       "target": {
         "component": "apps/web/src/features/bots/bot-chat-view.tsx#BotChatView"
       },
-      "fixture": "e2e:tooling/tests/bot-tasks-and-decisions.spec.ts#Bot tasks, herdr-core Run supervision, Delegated answers, Guardrails, Decision cards, Inbox rollup, and Queue mode",
-      "status": "partial",
+      "fixture": "e2e:tooling/tests/bot-delivery-proof.spec.ts#Delivery DecisionCard, read-only diff viewer, authenticated Live Preview wake/open, Request changes, Approve merge guardrail, and Bot Home Tasks/Materials",
+      "status": "implemented",
       "deviations": [
         {
-          "what": "Right-hand Bot home panel labels the second tab 'Materials' (per Decision 0051) instead of 'Library'; Tasks tab, DecisionCard (Question/Guardrail/Error), DelegatedAnswer with Correct override, and Guardrail/Autonomy settings are live while Delivery evidence thumbnails land in SIGO-373",
-          "why": "Decision 0051 specifies 'Materials' as the canonical tab name; Delivery evidence (Proof) is scoped to SIGO-373",
-          "ticket": "SIGO-372"
+          "what": "Right-hand Bot home panel labels the second tab 'Materials' (per Decision 0051) instead of 'Library'",
+          "why": "Decision 0051 specifies 'Materials' as the canonical tab name for Delivery evidence, SOUL.md, and MEMORY.md",
+          "ticket": "SIGO-373"
         }
       ]
     },
@@ -2899,13 +2902,13 @@
       "target": {
         "component": "apps/web/src/features/bots/bot-chat-view.tsx#BotChatView"
       },
-      "fixture": "e2e:tooling/tests/bot-tasks-and-decisions.spec.ts#Bot tasks, herdr-core Run supervision, Delegated answers, Guardrails, Decision cards, Inbox rollup, and Queue mode",
-      "status": "partial",
+      "fixture": "e2e:tooling/tests/bot-delivery-proof.spec.ts#Delivery DecisionCard, read-only diff viewer, authenticated Live Preview wake/open, Request changes, Approve merge guardrail, and Bot Home Tasks/Materials",
+      "status": "implemented",
       "deviations": [
         {
-          "what": "Right-hand Bot home panel labels the second tab 'Materials' (per Decision 0051) instead of 'Library'; Tasks tab, DecisionCard (Question/Guardrail/Error), DelegatedAnswer with Correct override, and Guardrail/Autonomy settings are live while Delivery evidence thumbnails land in SIGO-373",
-          "why": "Decision 0051 specifies 'Materials' as the canonical tab name; Delivery evidence (Proof) is scoped to SIGO-373",
-          "ticket": "SIGO-372"
+          "what": "Right-hand Bot home panel labels the second tab 'Materials' (per Decision 0051) instead of 'Library'",
+          "why": "Decision 0051 specifies 'Materials' as the canonical tab name for Delivery evidence, SOUL.md, and MEMORY.md",
+          "ticket": "SIGO-373"
         }
       ]
     },
