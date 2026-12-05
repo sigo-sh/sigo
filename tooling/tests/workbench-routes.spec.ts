@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { installApiProbe } from "./api-probe.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { localMounts, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture.ts";
 
 // SIGO-123: each Computer's workbench has its own URL `/computers/<environmentId>`, with the selected Space in search params.
@@ -284,6 +284,9 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
     lateHref.pathname = lateHref.pathname.replace(/[^/]+$/, lateAsk);
     await page.goto(lateHref.href);
     await expectTerminal(page, "route-late", lateAsk);
+    await expect
+      .poll(async () => (await localMounts(page)).map(({ address }) => address))
+      .toContain(lateAsk);
     await expect(sidebarOf(page).locator(`[data-inbox-entry*='"${lateAsk}"']`)).toHaveCount(0);
 
     // Terminal already finished in the directory: opens no terminal stream, shows no control bar, and displays only that the process exited before opening.
@@ -294,15 +297,17 @@ test("local workbench uses /computers/<id>, reload keeps Space, history preserve
         computer,
       ).href,
     );
-    const doneView = page.locator(".terminal-view");
+    const doneView = page.getByRole("region", { name: "route-done", exact: true });
     await expect(doneView.getByRole("heading", { name: "route-done", exact: true })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(
-      doneView.getByText("Process exited before opening; no saved view is available."),
-    ).toBeVisible();
-    await expect(page.locator("canvas")).toHaveCount(0);
-    await expect(doneView.getByText("Read-only")).toHaveCount(0);
+    await expect(doneView.getByRole("status")).toHaveText(
+      "Process exited before opening; no saved view is available.",
+    );
+    // The retained workbench and standalone stage can allocate canvases independently of this view.
+    await expect(doneView.locator("[data-terminal-view]")).toHaveCount(0);
+    await expect(doneView.getByRole("button")).toHaveCount(0);
+    expect((await localMounts(page)).map(({ address }) => address)).not.toContain(done);
     await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
 
     // Terminal URL pointing to a nonexistent terminal or core: recoverable error state; "Back to workbench" returns to this Computer's workbench (first Space).
