@@ -364,10 +364,67 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
 
     // 3b (C4): when switching within the same Space to a tab whose first screen hasn't arrived yet, both tab bar and URL stay on the old tab until first screen arrives and switches with main stage.
     // The new tab's terminal keeps printing, so its first screen waits for a pause in the relayed replay (or the 1 s cap) rather than landing on the click frame.
+    // The new tab joins the active Space, so the mount policy mounts it as soon as it appears: a click that comes later than the 1 s cap meets a terminal that is
+    // already ready and correctly switches on the click frame (the mounted path above). To pin the waiting path regardless of load, the page clicks the tab in the
+    // task that first renders it, before any of its relayed bytes can arrive, and records whether the policy already had its first screen at that moment.
     const ticker = startShell(coreRoot, socket, {
       name: "ticker",
       command: "while :; do echo tick; sleep 0.01; done",
     });
+    const tabState = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
+          .filter((tab) => tab.getAttribute("aria-selected") === "true")
+          .map((tab) => tab.textContent?.trim() ?? "")
+          .join("|"),
+      );
+    // Sample every frame inside the page from the click until a few frames after the switch: the selected tab, the URL tab id,
+    // and the tab panel the main stage shows. Sampling from the test process costs round trips per sample and would miss frames.
+    await page.evaluate(
+      ({ environment, address }) => {
+        const result = new Promise<{ readyAtClick: boolean; samples: string[] }>((resolve) => {
+          const sample = (readyAtClick: boolean) => {
+            const start = performance.now();
+            const samples: string[] = [];
+            let after = 0;
+            const next = () => {
+              const selected = [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
+                .filter((item) => item.getAttribute("aria-selected") === "true")
+                .map((item) => item.textContent?.trim() ?? "")
+                .join("|");
+              const shown = [
+                ...document.querySelectorAll<HTMLElement>(".workspace-tree[data-scene-tab]"),
+              ]
+                .filter((tree) => !tree.hidden)
+                .map((tree) => tree.dataset.sceneTab)
+                .join("|");
+              samples.push(`${selected}@${history.state?.tabId ?? null}@${shown}`);
+              if (selected !== "甲一") after += 1;
+              if (after < 5 && performance.now() - start < 5000) requestAnimationFrame(next);
+              else resolve({ readyAtClick, samples });
+            };
+            requestAnimationFrame(next);
+          };
+          // Click once both the tab button and its (hidden) tab panel exist, so the click resolves against a layout that has the tab.
+          const observer = new MutationObserver(() => {
+            const tab = document.querySelector<HTMLElement>(
+              '[role="tablist"] [role="tab"][data-workspace-tab="a4"]',
+            );
+            if (!tab || !document.querySelector('.workspace-tree[data-scene-tab="a4"]')) return;
+            observer.disconnect();
+            const hooks = Reflect.get(window, "sigoRemoteMounts") as
+              | Record<string, () => { ready: string[] }>
+              | undefined;
+            const ready = hooks?.[environment]?.().ready ?? [];
+            sample(ready.some((key) => key.endsWith(`\u0000${address}`)));
+            tab.click();
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+        });
+        Reflect.set(window, "__tabWhileWaiting", result);
+      },
+      { environment: environmentId, address: ticker },
+    );
     {
       const { version: current, value } = (await layoutRpc(socket, "doc.get")).result as {
         version: number;
@@ -380,51 +437,17 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
       );
       await layoutRpc(socket, "doc.set", { version: current, value: { ...value, spaces } });
     }
-    await expect(tabOf(page, "甲四")).toBeVisible({ timeout: 15_000 });
-    const tabState = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
-          .filter((tab) => tab.getAttribute("aria-selected") === "true")
-          .map((tab) => tab.textContent?.trim() ?? "")
-          .join("|"),
-      );
-    // Sample every frame inside the page from the click until a few frames after the switch: the selected tab, the URL tab id,
-    // and the tab panel the main stage shows. Sampling from the test process costs round trips per sample and would miss frames.
-    const sampled = tabOf(page, "甲四").evaluate(
-      (tab) =>
-        new Promise<string[]>((resolve) => {
-          tab.addEventListener(
-            "click",
-            () => {
-              const start = performance.now();
-              const samples: string[] = [];
-              let after = 0;
-              const sample = () => {
-                const selected = [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
-                  .filter((item) => item.getAttribute("aria-selected") === "true")
-                  .map((item) => item.textContent?.trim() ?? "")
-                  .join("|");
-                const shown = [
-                  ...document.querySelectorAll<HTMLElement>(".workspace-tree[data-scene-tab]"),
-                ]
-                  .filter((tree) => !tree.hidden)
-                  .map((tree) => tree.dataset.sceneTab)
-                  .join("|");
-                samples.push(`${selected}@${history.state?.tabId ?? null}@${shown}`);
-                if (selected !== "甲一") after += 1;
-                if (after < 5 && performance.now() - start < 5000) requestAnimationFrame(sample);
-                else resolve(samples);
-              };
-              requestAnimationFrame(sample);
-            },
-            { once: true },
-          );
-        }),
+    const { readyAtClick, samples: waiting } = await page.evaluate(
+      () =>
+        Reflect.get(window, "__tabWhileWaiting") as Promise<{
+          readyAtClick: boolean;
+          samples: string[];
+        }>,
     );
-    await tabOf(page, "甲四").click();
-    const waiting = await sampled;
     report.tabWhileWaiting = waiting;
     const trace = JSON.stringify(waiting);
+    // Precondition for the waiting path: the click came before the new terminal's first screen.
+    expect(readyAtClick, trace).toBe(false);
     // The click frame does not switch: the first screen has not arrived yet.
     expect(waiting[0], trace).toBe("甲一@a1@a1");
     // While waiting, the tab bar, URL, and main stage all stay on A1; the tab bar and the main stage then switch on the same frame
