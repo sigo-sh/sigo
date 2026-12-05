@@ -193,17 +193,8 @@ test("local workbench: pane shows exit code 1 after program exits and Rerun star
   }
 });
 
-test("经中继：远端电脑失联时保留调暗的最后一帧，「重试」后恢复", async ({
-  page,
-  browser,
-  browserName,
-}) => {
+test("经中继：远端电脑失联时保留调暗的最后一帧，「重试」后恢复", async ({ page, browser }) => {
   test.setTimeout(150_000);
-  if (process.platform === "linux" && browserName === "chromium" && !hc) {
-    // SIGO-387: The software WebGPU presentation probe can lose its device before
-    // the staged scene paints. Use WebGL2 directly in the Linux protocol fixture.
-    await page.addInitScript(() => localStorage.setItem("sigo:debug:render-backend", "webgl2"));
-  }
   const root = mkdtempSync("/tmp/sigo-pane-lost-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
