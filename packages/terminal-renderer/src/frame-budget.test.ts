@@ -1,4 +1,8 @@
 // Renderer per-frame work regression gate (SIGO-307): asserts by operation and frame counts without wall-clock checks, running in `pnpm check` and CI.
+// It needs a hardware GPU (SIGO-358): every counted frame is still produced by the browser, and on GPU-less machines Chromium runs WebGL2 on
+// SwiftShader, where a 240x70 frame blocks the main thread for seconds (rAF, timers, and the screen SAB wakeup all wait behind it). The counts stay
+// correct there but the suite cannot finish, so CI runs it on the macOS `renderer-gpu` job and the GPU-less Linux `check` job excludes it
+// (SIGO_RENDERER_NO_GPU=1, see vitest.config.ts).
 // Wall-clock per-frame baselines (perf.test.ts) fluctuate with machine load and GPU contention and run only locally via `pnpm perf`;
 // per-frame regressions come from doing extra work per frame, which we count directly here:
 // - Streaming output: each output chunk draws exactly one frame and pulls from the screen SAB once (only when the frame number changes);
@@ -29,6 +33,12 @@ beforeAll(async () => {
   skip = await prerequisites();
   // This suite is the CI renderer per-frame work gate: skipping on CI when no backend is available would silently drop the gate, so fail directly.
   if (skip && inject("ci")) throw new Error(`CI 上渲染器每帧工作量门禁跑不起来：${skip}`);
+  // A CI job that lands on a software rasterizer cannot produce these frames in time: fail with the cause instead of a test timeout.
+  const software = softwareRasterizer();
+  if (software && inject("ci"))
+    throw new Error(
+      `Renderer frame budget gate needs a hardware GPU, got ${software}; run it on the renderer-gpu job.`,
+    );
   let seed = 0;
   stream = Array.from({ length: STREAM_CHUNKS }, () => {
     let chunk = "";
@@ -36,6 +46,16 @@ beforeAll(async () => {
     return chunk;
   });
 });
+
+/** Name of the WebGL2 software rasterizer (SwiftShader) when the browser has no hardware GPU; undefined on a hardware GPU. */
+function softwareRasterizer(): string | undefined {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return undefined;
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return /swiftshader|llvmpipe|softpipe/i.test(name) ? name : undefined;
+}
 
 afterEach(() => {
   for (const pane of panes.splice(0)) pane.cleanup();

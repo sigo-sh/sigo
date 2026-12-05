@@ -19,7 +19,12 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     // Wall-clock frame duration baselines (perf.test.ts) fluctuate with machine load and GPU contention, so they are excluded from the routine quality gate: only run during `pnpm perf`
     // (SIGO_PERF=1). Rendering assertions in the quality gate inspect rendered frames and frame counts, not wall clock.
-    ...(process.env["SIGO_PERF"] !== "1" && { exclude: ["src/perf.test.ts"] }),
+    // The per-frame work gate (frame-budget.test.ts) needs a hardware GPU (SIGO-358): GPU-less CI runners set SIGO_RENDERER_NO_GPU=1 to leave it
+    // to the macOS renderer-gpu job instead of timing out on SwiftShader. Without the flag it runs everywhere, and fails fast on a software rasterizer in CI.
+    exclude: [
+      ...(process.env["SIGO_PERF"] !== "1" ? ["src/perf.test.ts"] : []),
+      ...(process.env["SIGO_RENDERER_NO_GPU"] === "1" ? ["src/frame-budget.test.ts"] : []),
+    ],
     // Performance baseline: when SIGO_PERF_UPDATE=1 (with SIGO_PERF=1), perf.test.ts updates perf/<browser>-<platform>.json instead of comparing.
     provide: {
       perfUpdate: process.env["SIGO_PERF_UPDATE"] === "1",
