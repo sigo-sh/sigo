@@ -9,7 +9,14 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { installChannelGate, type ChannelGate } from "./channel-gate.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
-import { captureScreen, cleanUp, evidenceDir, layoutRpc, readProbe } from "./core-fixture.ts";
+import {
+  captureScreen,
+  cleanUp,
+  evidenceDir,
+  layoutRpc,
+  readProbe,
+  stopCoreAndWait,
+} from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import {
@@ -93,9 +100,10 @@ function isolatedCore(root: string, socket: string) {
       ]);
       return (JSON.parse(reply) as { address: string }).address;
     },
-    stop() {
-      if (started) exec(hc!, ["server", "stop"]);
+    async stop() {
+      if (!started) return;
       started = false;
+      await stopCoreAndWait((...args) => exec(hc!, args));
     },
   };
 }

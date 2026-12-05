@@ -274,9 +274,7 @@ export async function startCore(
         machineAddresses: undefined,
         writeMachineDocument: undefined,
         resizeTerminal: undefined,
-        stop: async () => {
-          run("server", "stop");
-        },
+        stop: () => stopCoreAndWait(run),
       };
     } catch (error) {
       run("server", "stop");
@@ -1137,6 +1135,32 @@ export async function startCore(
       await closed;
     },
   };
+}
+
+/**
+ * Stop an isolated real core and wait until its process is gone. `hc server stop` replies before the core has finished exiting,
+ * so removing its state directory right after can race the core's last writes (ENOTEMPTY from rmSync). The pid is read
+ * before stopping because `hc server status` on a stopped core would start a new one.
+ */
+export async function stopCoreAndWait(exec: (...args: string[]) => string) {
+  const { pid } = JSON.parse(exec("server", "status", "--json")) as { pid?: number };
+  exec("server", "stop");
+  if (pid === undefined) return;
+  await expect
+    .poll(() => processAlive(pid), {
+      message: `core ${pid} still running after stop`,
+      timeout: 15_000,
+    })
+    .toBe(false);
+}
+
+function processAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
 }
 
 /**
