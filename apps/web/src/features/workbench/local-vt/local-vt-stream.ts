@@ -126,6 +126,7 @@ export class LocalVtStream {
       (event) => {
         if (this.#mount === attached) this.#route(event);
       },
+      !!(this.#parts.ports.remote && this.#model && this.#parts.ports.viewer.terminal),
     );
     this.#mount = attached;
   }

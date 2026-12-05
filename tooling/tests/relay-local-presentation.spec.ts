@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Worker } from "@playwright/test";
 
 import { runDevices } from "./companion-fixture.ts";
 import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
@@ -210,15 +210,54 @@ function quantile(values: readonly number[], q: number) {
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * q) - 1))] ?? 0;
 }
 
-test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面等第一屏；流量上限、断线恢复、撤权清画面", async ({
+// Hold one authenticated replay record for longer than the first-screen settle timer.
+// Size still reaches the channel worker on the replacement mount before its first output.
+async function delayReconnectReplay(worker: Worker, address: string) {
+  await worker.evaluate((target) => {
+    let mountId: number | undefined;
+    let sized = false;
+    let delayed = false;
+    addEventListener("message", ({ data }: MessageEvent) => {
+      if (data?.t === "mount" && data.address === target) mountId = data.mountId;
+    });
+
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    crypto.subtle.decrypt = async (algorithm, key, data) => {
+      const plain = await decrypt(algorithm, key, data);
+      if (mountId === undefined || delayed || plain.byteLength < 10) return plain;
+      const bytes = new DataView(plain);
+      // The relay data frame (0x02) contains length-prefixed terminal records.
+      if (bytes.getUint8(0) !== 0x02) return plain;
+      for (let offset = 1; offset + 9 <= plain.byteLength;) {
+        const recordBytes = bytes.getUint32(offset, true);
+        if (recordBytes < 5 || offset + 4 + recordBytes > plain.byteLength) break;
+        if (bytes.getUint32(offset + 5, true) === mountId) {
+          const kind = bytes.getUint8(offset + 4);
+          if (kind === 0x45) sized = true;
+          if (kind === 0x44 && sized) {
+            delayed = true;
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            Reflect.set(globalThis, "sigoReplayReleased", true);
+            break;
+          }
+        }
+        offset += 4 + recordBytes;
+      }
+      return plain;
+    };
+  }, address);
+}
+
+test("relay presentation preserves scenes, echo under flood, and the screen across restart", async ({
   browser,
-}) => {
+}, testInfo) => {
   const root = mkdtempSync("/tmp/sigo-relay-present-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: Awaited<ReturnType<typeof startLinkedEnvironment>> | undefined;
   const context = await browser.newContext({ viewport: { width: 1200, height: 760 } });
   const evidence = evidenceDir("SIGO-293");
   const report: Record<string, unknown> = {};
+  const readingsFile = `relay-local-presentation-${testInfo.repeatEachIndex}`;
   try {
     const socket = join(root, "core.sock");
     const coreRoot = join(root, "core");
@@ -466,6 +505,13 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     await tabOf(page, "甲一").click();
     await expect.poll(() => shownScene(page), { timeout: 15_000 }).toBe("a1");
 
+    const throttle = Number(process.env.SIGO_TEST_RELAY_CPU_RATE ?? 1);
+    if (throttle > 1) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttle });
+    }
+    report.cpuThrottlingRate = throttle;
+
     // 4. Echo readings: key-down to typed char appearing on screen in A3 bash (round-trip via Relay, local Miniflare).
     await tabOf(page, "甲三").click();
     await expect
@@ -534,7 +580,12 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     const tickOf = (text: string | undefined) => Number(/TICK-(\d+)/.exec(text ?? "")?.[1] ?? -1);
     const before = tickOf(await paneText(page, "a1"));
     expect(before).toBeGreaterThan(0);
+    const channelWorker = page.workers().find((worker) => worker.url().includes("channel-worker"));
+    if (!channelWorker) throw new Error("Terminal channel worker was not found.");
+    await delayReconnectReplay(channelWorker, "t7");
     const blank: number[] = [];
+    report.restartBlank = blank;
+    const beforeRestart = await core.probe();
     const watching = { on: true };
     const watch = (async () => {
       while (watching.on) {
@@ -553,7 +604,10 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     // only measured how long the two reads took (150 ms per tick), which grows with machine load. The probe's own counter
     // gives an ordering instead: the screen can never be ahead of it, and a live stream must catch up to it.
     const shownBefore = tickOf(await paneText(page, "a1"));
-    const latest = (await core.probe()).tick ?? 0;
+    const afterRestart = await core.probe();
+    report.restartProbe = { before: beforeRestart, after: afterRestart };
+    expect(afterRestart.pid).toBe(beforeRestart.pid);
+    const latest = afterRestart.tick ?? 0;
     expect(shownBefore).toBeLessThanOrEqual(latest);
     const catchUpFrom = Date.now();
     await expect
@@ -563,6 +617,9 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     report.reconnectMs = Date.now() - restartAt;
     watching.on = false;
     await watch;
+    expect(await channelWorker.evaluate(() => Reflect.get(globalThis, "sigoReplayReleased"))).toBe(
+      true,
+    );
     expect(blank).toEqual([]);
 
     // 7. Revoke: revoke this device on the computer; open data channel closes immediately and screen clears.
@@ -581,13 +638,12 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     report.revokeCommandMs = revokedAt - commandAt;
     expect(await shownScene(page)).toBeUndefined();
 
-    console.info("SIGO-293 读数", JSON.stringify(report));
-    writeFileSync(join(evidence, "relay-local-presentation.json"), JSON.stringify(report, null, 2));
+    console.info("Relay presentation readings", JSON.stringify(report));
+    writeFileSync(join(evidence, `${readingsFile}.json`), JSON.stringify(report, null, 2));
   } catch (error) {
-    console.info("Companion 输出", linked?.companion.output());
     if (Object.keys(report).length)
       writeFileSync(
-        join(evidence, "relay-local-presentation.partial.json"),
+        join(evidence, `${readingsFile}.partial.json`),
         JSON.stringify(report, null, 2),
       );
     throw error;

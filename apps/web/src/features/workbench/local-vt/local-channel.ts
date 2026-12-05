@@ -81,6 +81,7 @@ export interface LocalChannel {
     reference: TerminalReference,
     visible: boolean,
     onEvent: (event: LocalMountEvent) => void,
+    retainScreen?: boolean,
   ): LocalMount;
   /** Register transport source for a remote environment (SIGO-293); returns an unregister callback. */
   route(environmentId: string, source: RecordLinkSource): () => void;
@@ -200,7 +201,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
         if (sources.get(environmentId) === source) sources.delete(environmentId);
       };
     },
-    mount(reference, visible, onEvent) {
+    mount(reference, visible, onEvent, retainScreen) {
       const id = nextMount++;
       mounts.push({ address: reference.address, mountId: id });
       listeners.set(id, onEvent);
@@ -209,6 +210,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
         t: "mount",
         mountId: id,
         visible,
+        ...(retainScreen && { retainScreen }),
         environmentId: reference.environmentId,
         coreId: reference.coreId,
         address: reference.address,

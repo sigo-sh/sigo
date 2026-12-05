@@ -64,6 +64,7 @@ export const toChannelSchema = z.discriminatedUnion("t", [
     t: z.literal("mount"),
     mountId,
     visible: z.boolean(),
+    retainScreen: z.boolean().optional(),
     environmentId: z.string().min(1).max(1024),
     coreId: z.string().min(1).max(1024),
     address: z.string().min(1).max(1024),

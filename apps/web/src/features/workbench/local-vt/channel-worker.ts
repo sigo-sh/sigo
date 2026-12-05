@@ -68,6 +68,8 @@ const mountRoutes = new Map<number, string>();
  * First-screen completion check after mount (SIGO-293); checks again when PTY size changes (redraw after takeover).
  */
 const firstScreens = new Map<number, FirstScreen>();
+/** Replacement mounts already displaying a retained frame, awaiting the new stream's replay. */
+const replayPending = new Set<number>();
 const ptySizes = new Map<number, { cols: number; rows: number }>();
 /** Cell size in device pixels per mount (SIGO-304), applied when the engine mounts the terminal. */
 const cells = new Map<number, { width: number; height: number }>();
@@ -207,6 +209,7 @@ function forget(id: number) {
   mountRoutes.delete(id);
   firstScreens.get(id)?.dispose();
   firstScreens.delete(id);
+  replayPending.delete(id);
   ptySizes.delete(id);
   cells.delete(id);
   forgetWinch(id);
@@ -253,7 +256,7 @@ function watchFirstScreen(mountId: number) {
       ready() {
         // Report only after completed bytes are published to SAB so main thread switches on that exact frame.
         void engine?.flush().then(() => {
-          if (mounts.has(mountId)) post({ t: "ready", mountId });
+          if (firstScreens.get(mountId) === screen) post({ t: "ready", mountId });
         });
       },
     });
@@ -295,6 +298,7 @@ function receive(key: string, record: DownstreamRecord) {
         redraws.get(record.mountId)?.output(record.data);
         winches.get(record.mountId)?.output(record.data);
         engine.write(String(record.mountId), record.data, { transfer: true });
+        replayPending.delete(record.mountId);
         watchFirstScreen(record.mountId);
       }
       return;
@@ -307,6 +311,9 @@ function receive(key: string, record: DownstreamRecord) {
       ptySizes.set(record.mountId, { cols: record.cols, rows: record.rows });
       redraws.get(record.mountId)?.size({ cols: record.cols, rows: record.rows });
       winchOf(record.mountId).size({ cols: record.cols, rows: record.rows });
+      // Size allocates an empty screen. Keep a retained frame until this stream sends
+      // replay bytes. Core sends replay data even when the terminal has no visible text.
+      if (replayPending.has(record.mountId)) return;
       if (previous && (previous.cols !== record.cols || previous.rows !== record.rows)) {
         firstScreens.get(record.mountId)?.dispose();
         firstScreens.delete(record.mountId);
@@ -371,6 +378,7 @@ function handle(message: ToChannel) {
       const id = String(mountId);
       const key = message.environmentId;
       mountRoutes.set(mountId, key);
+      if (message.retainScreen) replayPending.add(mountId);
       tiers.mount(mountId, message.visible);
       const mount = new ChannelMount(
         mountId,
