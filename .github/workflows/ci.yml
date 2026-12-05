@@ -32,7 +32,35 @@ jobs:
           key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
       # WebKit is required by @sigo/terminal-view Vitest browser mode (covers Safari event order).
       - run: pnpm exec playwright install --with-deps chromium webkit
+      # Ubuntu runners have no GPU: the renderer per-frame work gate runs in the renderer-gpu job below (SIGO-358).
       - run: pnpm check
+        env:
+          SIGO_RENDERER_NO_GPU: "1"
+  renderer-gpu:
+    # Renderer per-frame work gate (SIGO-307) on a real GPU. Every counted frame is produced by the browser, and on GPU-less
+    # Ubuntu runners Chromium composites WebGL2 through SwiftShader, blocking the main thread for seconds per 240x70 frame
+    # (SIGO-358). macOS runners give Chromium Metal (WebGPU or ANGLE WebGL2), the same backends as local `pnpm check`.
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sigo/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
+      - run: pnpm exec playwright install chromium webkit
+      - run: pnpm exec turbo run build --filter=@sigo/terminal-renderer...
+      # The suite fails rather than skips in CI when no backend or only a software rasterizer is available.
+      - run: pnpm exec vitest run --project terminal-renderer packages/terminal-renderer/src/frame-budget.test.ts
   e2e:
     # Full Web E2E suite runs against protocol fixtures; real-core Web specs run locally via SIGO_TEST_HC.
     # Desktop project runs serially in the desktop job below.
