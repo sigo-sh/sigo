@@ -180,7 +180,9 @@ export function WorkbenchSidebar({
           />
         ))}
         <SplitSidebar
-          aria-label={botsHidden ? "Inbox and Spaces" : "Bots, Spaces and Inbox"}
+          aria-label={
+            !botsHidden && bots.length > 0 ? "Bots, Spaces and Inbox" : "Inbox and Spaces"
+          }
           leading={
             botsHidden
               ? undefined

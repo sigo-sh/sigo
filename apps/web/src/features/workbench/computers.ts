@@ -195,7 +195,7 @@ export function useComputers(
   if (!host && !localBrowser) {
     const currentCloud = current ? cloudById.get(current.environmentId) : undefined;
     return {
-      signedIn: cloudUsage.signedIn,
+      signedIn: false,
       computers: current
         ? [
             {
